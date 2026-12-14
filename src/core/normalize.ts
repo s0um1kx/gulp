@@ -62,3 +62,21 @@ export function dedupeTileOverlap(tileTexts: string[]): string {
   }
   return merged.join("\n");
 }
+
+/**
+ * Extracts a clean, human-readable 1-line snippet from OCR output while skipping
+ * UI symbol/border noise lines.
+ */
+export function buildOcrGist(normalizedText: string, maxLen = 140): string {
+  const lines = normalizedText
+    .split("\n")
+    .map((l) => l.trim())
+    .filter((l) => {
+      const alphaNum = (l.match(/[A-Za-z0-9]/g) ?? []).length;
+      return alphaNum >= 4 && alphaNum * 2 >= l.length;
+    });
+
+  if (lines.length === 0) return "";
+  const joined = lines.slice(0, 3).join(" · ");
+  return joined.length <= maxLen ? joined : `${joined.slice(0, maxLen - 3).trimEnd()}...`;
+}

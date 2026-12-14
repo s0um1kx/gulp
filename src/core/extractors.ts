@@ -127,8 +127,22 @@ function extractDates(text: string, nowMs: number): ExtractedDateSignal[] {
     }
   }
 
-  // DD MMM YYYY (e.g. 14 Oct 2025)
-  for (const m of text.matchAll(/\b(\d{1,2})\s+([A-Za-z]{3,9}),?\s+(20\d{2})\b/g)) {
+  // DD/MM/YY (2-digit year 20..29)
+  for (const m of text.matchAll(/\b(\d{1,2})[/-](\d{1,2})[/-](2\d)\b/g)) {
+    const a = Number(m[1]);
+    const b = Number(m[2]);
+    const year = 2000 + Number(m[3]);
+    if (a > 12 && b <= 12) {
+      pushDate(m[0], year, b - 1, a, "date_dmy_short_year");
+    } else if (b > 12 && a <= 12) {
+      pushDate(m[0], year, a - 1, b, "date_mdy_short_year");
+    } else if (a <= 12 && b <= 12) {
+      pushDate(m[0], year, b - 1, a, "date_dmy_short_year");
+    }
+  }
+
+  // DD MMM YYYY or DD-MMM-YYYY (e.g. 14 Oct 2025 or 14-Oct-2025)
+  for (const m of text.matchAll(/\b(\d{1,2})[\s-]+([A-Za-z]{3,9}),?[\s-]+(20\d{2})\b/g)) {
     const month0 = MONTHS[m[2]?.toLowerCase() ?? ""];
     if (month0 !== undefined) {
       pushDate(m[0], Number(m[3]), month0, Number(m[1]), "date_d_mon_y");
@@ -213,6 +227,7 @@ function extractCodes(text: string): ExtractedCodeSignal[] {
 function extractUrls(text: string): ExtractedUrlSignal[] {
   const results: ExtractedUrlSignal[] = [];
   const seen = new Set<string>();
+  const codeLikePrefixes = new Set(["this", "self", "process", "window", "console", "math", "json", "object"]);
 
   for (const m of text.matchAll(/https?:\/\/([a-z0-9.-]+\.[a-z]{2,})(?:\/[^\s<>)"']*)?/gi)) {
     const raw = m[0];
@@ -223,12 +238,14 @@ function extractUrls(text: string): ExtractedUrlSignal[] {
     }
   }
 
-  // Bare domain matches (ignore email addresses)
+  // Bare domain matches (ignore email addresses, file names, and code member calls like foo.to() )
   for (const m of text.matchAll(
-    /(?<![@\w.-])\b((?:[a-z0-9-]+\.)+(?:com|in|org|net|io|dev|co|ai|edu|gov|app))(\/[^\s<>)"']*)?\b/gi,
+    /(?<![@\w.])\b((?:[a-z0-9-]+\.)+(?:com|in|org|net|io|dev|co|ai|edu|gov|app|me|xyz|uk|ca|au|de|fr|tv|gg|to|so|sh))(\/[^\s<>)"']*)?\b(?!\s*\()/gi,
   )) {
     const raw = m[0];
     const domain = (m[1] ?? "").toLowerCase().replace(/^www\./, "");
+    const firstLabel = domain.split(".")[0] ?? "";
+    if (codeLikePrefixes.has(firstLabel)) continue;
     if (domain && !seen.has(domain)) {
       seen.add(domain);
       results.push({ raw, domain, rule: "url_bare_domain" });

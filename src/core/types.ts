@@ -79,6 +79,7 @@ export interface ScreenshotItem {
 
   ocrEngine: string;
   ocrText: string;
+  ocrGist: string;
   ocrMeanConf: number;
   ocrMinCodeConf: number;
   ocrDurationMs: number;
@@ -110,6 +111,7 @@ export interface CoreEvalInput {
 }
 
 export interface CoreEvalResult {
+  ocrGist: string;
   signals: ExtractedSignals;
   verdictTier: VerdictTier;
   verdictCategory: VerdictRuleCategory;

@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { extractSignals } from "./extractors.ts";
-import { dedupeTileOverlap, fixDigitConfusions } from "./normalize.ts";
+import { buildOcrGist, dedupeTileOverlap, fixDigitConfusions } from "./normalize.ts";
 
 const NOW_MS = Date.UTC(2026, 11, 14, 12, 0, 0); // 2026-12-14T12:00:00Z
 
@@ -43,15 +43,24 @@ describe("extractSignals", () => {
     );
   });
 
-  it("handles reverse OTP phrasing", () => {
-    const signals = extractSignals("739201 is your OTP to login.", NOW_MS);
+  it("handles reverse OTP phrasing and ignores code member calls in bare URL extraction", () => {
+    const signals = extractSignals(
+      "739201 is your OTP to login.\nconsole.log(item)\nVisit tembo.io/docs",
+      NOW_MS,
+    );
     expect(signals.codes).toEqual([
       expect.objectContaining({ raw: "739201", kind: "otp" }),
     ]);
+    expect(signals.urls.map((u) => u.domain)).toEqual(["tembo.io"]);
   });
 });
 
 describe("normalize helpers", () => {
+  it("builds a clean readable OCR gist skipping symbol-only lines", () => {
+    expect(buildOcrGist("| _ ~ =\nTembo - Run any coding agent\nWorkspace ready")).toBe(
+      "Tembo - Run any coding agent · Workspace ready",
+    );
+  });
   it("fixes OCR digit confusions only on mostly-numeric tokens", () => {
     expect(fixDigitConfusions("4829lO")).toBe("482910");
     expect(fixDigitConfusions("HELLO")).toBe("HELLO");

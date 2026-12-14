@@ -23,12 +23,12 @@ describe("evaluateScreenshot", () => {
     expect(res.reasonLine).toContain("IMG_100.png");
   });
 
-  it("vetoes chats and low-confidence text to keep", () => {
+  it("keeps very low-confidence text in keep and routes medium-low OTPs to review", () => {
     const lowConf = evaluateScreenshot(
       {
         id: "low",
         ocrText: "Your verification code is 482910. Valid for 5 minutes. Do not share with anyone.",
-        ocrMeanConf: 40,
+        ocrMeanConf: 25,
         ocrMinCodeConf: 90,
         width: 1080,
         height: 2400,
@@ -38,6 +38,21 @@ describe("evaluateScreenshot", () => {
     );
     expect(lowConf.verdictTier).toBe("keep");
     expect(lowConf.verdictCategory).toBe("low_confidence_keep");
+
+    const mediumLowOtp = evaluateScreenshot(
+      {
+        id: "med-low",
+        ocrText: "Your verification code is 482910. Valid for 5 minutes. Do not share with anyone.",
+        ocrMeanConf: 42,
+        ocrMinCodeConf: 90,
+        width: 1080,
+        height: 2400,
+        capturedAt: NOW_MS - 48 * 3600 * 1000,
+      },
+      NOW_MS,
+    );
+    expect(mediumLowOtp.verdictTier).toBe("review");
+    expect(mediumLowOtp.verdictCategory).toBe("expired_otp");
   });
 
   it("marks old high-confidence OTPs safe", () => {
@@ -93,5 +108,23 @@ describe("evaluateScreenshot", () => {
     expect(urlOnly.verdictTier).toBe("review");
     expect(urlOnly.verdictCategory).toBe("url_review");
     expect(urlOnly.reasonLine).toContain("example.com");
+  });
+
+  it("routes low-conf screenshots with a detected link or past promo to review with ocrGist", () => {
+    const res = evaluateScreenshot(
+      {
+        id: "desktop-link",
+        ocrText: "Tembo - Run any coding agent\nhttps://tembo.io/dashboard",
+        ocrMeanConf: 44,
+        ocrMinCodeConf: 44,
+        width: 1280,
+        height: 720,
+        capturedAt: NOW_MS,
+      },
+      NOW_MS,
+    );
+    expect(res.verdictTier).toBe("review");
+    expect(res.verdictCategory).toBe("url_review");
+    expect(res.ocrGist).toContain("Tembo");
   });
 });
