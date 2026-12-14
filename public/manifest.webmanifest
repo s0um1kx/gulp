@@ -1,0 +1,9 @@
+{
+  "name": "Gulp — Local Screenshot Triage",
+  "short_name": "Gulp",
+  "description": "Zero-backend, local-first screenshot triage with plain-English reasons and 30-day trash recovery.",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#020617",
+  "theme_color": "#0f172a"
+}
