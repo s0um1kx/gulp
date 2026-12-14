@@ -1,7 +1,7 @@
 import type { OcrWorkerResponse } from "./ocr-worker.ts";
 import type { OcrPort, OcrResult } from "./ports.ts";
 
-const DEFAULT_TIMEOUT_MS = 15_000;
+const DEFAULT_TIMEOUT_MS = 25_000;
 const WORKER_ROTATION_INTERVAL = 18;
 
 export class OcrTimeoutError extends Error {

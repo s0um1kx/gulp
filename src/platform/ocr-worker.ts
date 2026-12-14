@@ -1,4 +1,4 @@
-import { createWorker, type Worker as TesseractWorker } from "tesseract.js";
+import { createWorker, PSM, type Block, type Worker as TesseractWorker } from "tesseract.js";
 import { dedupeTileOverlap } from "../core/normalize.ts";
 
 export interface OcrWorkerRequest {
@@ -26,7 +26,12 @@ let tesseractWorker: TesseractWorker | null = null;
 
 async function ensureWorker(): Promise<TesseractWorker> {
   if (!tesseractWorker) {
-    tesseractWorker = await createWorker("eng");
+    const worker = await createWorker("eng");
+    await worker.setParameters({
+      user_defined_dpi: "300",
+      tessedit_pageseg_mode: PSM.AUTO,
+    });
+    tesseractWorker = worker;
   }
   return tesseractWorker;
 }
@@ -39,24 +44,86 @@ async function imageDataToPngBlob(imageData: ImageData): Promise<Blob> {
   return canvas.convertToBlob({ type: "image/png" });
 }
 
-interface WordLike {
-  text?: string;
-  confidence?: number;
+function invertImageData(src: ImageData): ImageData {
+  const copy = new Uint8ClampedArray(src.data);
+  for (let i = 0; i + 3 < copy.length; i += 4) {
+    copy[i] = 255 - (copy[i] ?? 0);
+    copy[i + 1] = 255 - (copy[i + 1] ?? 0);
+    copy[i + 2] = 255 - (copy[i + 2] ?? 0);
+  }
+  return new ImageData(copy, src.width, src.height);
 }
 
-function extractMinCodeConfidence(data: unknown, fallbackConf: number): number {
-  if (!data || typeof data !== "object") return fallbackConf;
-  const words = (data as { words?: WordLike[] }).words;
-  if (!Array.isArray(words) || words.length === 0) return fallbackConf;
+interface TileMetrics {
+  text: string;
+  meanConf: number;
+  minCodeConf: number;
+  readableChars: number;
+  score: number;
+}
 
+function measureTileResult(data: {
+  text?: string;
+  confidence?: number;
+  blocks?: Block[] | null;
+}): TileMetrics {
+  const text = data.text ?? "";
+  const fallbackConf = data.confidence ?? 0;
+  let weightedConfSum = 0;
+  let totalWeight = 0;
   let minCode = Number.POSITIVE_INFINITY;
-  for (const w of words) {
-    const raw = (w.text ?? "").trim();
-    if (/\d{4,8}/.test(raw) && typeof w.confidence === "number") {
-      minCode = Math.min(minCode, w.confidence);
+
+  for (const block of data.blocks ?? []) {
+    for (const para of block.paragraphs ?? []) {
+      for (const line of para.lines ?? []) {
+        for (const word of line.words ?? []) {
+          const raw = (word.text ?? "").trim();
+          const conf = typeof word.confidence === "number" ? word.confidence : fallbackConf;
+          if (/\d{4,8}/.test(raw)) {
+            minCode = Math.min(minCode, conf);
+          }
+          // Ignore single-character wallpaper/border noise symbols when computing meanConf
+          if (/[A-Za-z0-9]{2,}/.test(raw)) {
+            const weight = Math.min(12, raw.length);
+            weightedConfSum += conf * weight;
+            totalWeight += weight;
+          }
+        }
+      }
     }
   }
-  return Number.isFinite(minCode) ? minCode : fallbackConf;
+
+  const meanConf = totalWeight > 0 ? weightedConfSum / totalWeight : fallbackConf;
+  const minCodeConf = Number.isFinite(minCode) ? minCode : meanConf;
+  const readableChars = (text.match(/[A-Za-z0-9]/g) ?? []).length;
+  const score =
+    readableChars >= 20 ? meanConf + Math.min(25, readableChars / 10) : readableChars * 0.5;
+
+  return { text, meanConf, minCodeConf, readableChars, score };
+}
+
+async function recognizeTileWithFallback(
+  worker: TesseractWorker,
+  tile: ImageData,
+): Promise<TileMetrics> {
+  const primaryBlob = await imageDataToPngBlob(tile);
+  const primaryRes = await worker.recognize(primaryBlob, {}, { blocks: true, text: true });
+  const primary = measureTileResult(primaryRes.data);
+
+  if (primary.readableChars >= 20 && primary.meanConf >= 55) {
+    return primary;
+  }
+
+  // Fallback for dark-window-on-bright-wallpaper or scattered UI panels
+  await worker.setParameters({ tessedit_pageseg_mode: PSM.SPARSE_TEXT });
+  try {
+    const invertedBlob = await imageDataToPngBlob(invertImageData(tile));
+    const retryRes = await worker.recognize(invertedBlob, {}, { blocks: true, text: true });
+    const retry = measureTileResult(retryRes.data);
+    return retry.score > primary.score ? retry : primary;
+  } finally {
+    await worker.setParameters({ tessedit_pageseg_mode: PSM.AUTO });
+  }
 }
 
 self.onmessage = async (event: MessageEvent<OcrWorkerRequest>) => {
@@ -64,24 +131,19 @@ self.onmessage = async (event: MessageEvent<OcrWorkerRequest>) => {
   const startedAt = performance.now();
   try {
     const worker = await ensureWorker();
-    const tileTexts: string[] = [];
-    const confs: number[] = [];
-    const codeConfs: number[] = [];
+    const tileMetrics: TileMetrics[] = [];
 
     for (const tile of tiles) {
-      const pngBlob = await imageDataToPngBlob(tile);
-      const result = await worker.recognize(pngBlob);
-      tileTexts.push(result.data.text ?? "");
-      const conf = result.data.confidence ?? 0;
-      confs.push(conf);
-      codeConfs.push(extractMinCodeConfidence(result.data, conf));
+      tileMetrics.push(await recognizeTileWithFallback(worker, tile));
     }
 
-    const text = dedupeTileOverlap(tileTexts);
+    const text = dedupeTileOverlap(tileMetrics.map((t) => t.text));
     const meanConf =
-      confs.length > 0 ? confs.reduce((sum, c) => sum + c, 0) / confs.length : 0;
+      tileMetrics.length > 0
+        ? tileMetrics.reduce((sum, t) => sum + t.meanConf, 0) / tileMetrics.length
+        : 0;
     const minCodeConf =
-      codeConfs.length > 0 ? Math.min(...codeConfs) : meanConf;
+      tileMetrics.length > 0 ? Math.min(...tileMetrics.map((t) => t.minCodeConf)) : meanConf;
 
     const response: OcrWorkerResponse = {
       jobId,

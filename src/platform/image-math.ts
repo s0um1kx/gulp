@@ -13,15 +13,15 @@ export function computeTargetOcrSize(
   if (width <= 0 || croppedHeight <= 0) {
     return { targetWidth: 1, targetHeight: 1 };
   }
-  if (width > 1440) {
-    const scale = 1440 / width;
+  if (width > 2200) {
+    const scale = 2200 / width;
     return {
-      targetWidth: 1440,
+      targetWidth: 2200,
       targetHeight: Math.max(1, Math.round(croppedHeight * scale)),
     };
   }
-  if (width < 720) {
-    const scale = Math.min(1.5, 1440 / width);
+  if (width < 1600) {
+    const scale = Math.min(2, 2200 / width);
     return {
       targetWidth: Math.round(width * scale),
       targetHeight: Math.max(1, Math.round(croppedHeight * scale)),
@@ -55,9 +55,9 @@ export function computeMedianLuminance(rgba: Uint8ClampedArray): number {
   const hist = new Uint32Array(256);
   let pixelCount = 0;
   for (let i = 0; i + 3 < rgba.length; i += 4) {
-    const r = rgba[i]!;
-    const g = rgba[i + 1]!;
-    const b = rgba[i + 2]!;
+    const r = rgba[i] ?? 0;
+    const g = rgba[i + 1] ?? 0;
+    const b = rgba[i + 2] ?? 0;
     const luma = Math.min(255, Math.max(0, Math.round(0.299 * r + 0.587 * g + 0.114 * b)));
     hist[luma] = (hist[luma] ?? 0) + 1;
     pixelCount++;
@@ -70,6 +70,59 @@ export function computeMedianLuminance(rgba: Uint8ClampedArray): number {
     if (running > target) return l;
   }
   return 255;
+}
+
+/**
+ * Converts RGBA pixels in-place to p5..p95 contrast-stretched grayscale, optionally inverted
+ * for dark-mode screenshots so gray UI text becomes crisp black-on-white.
+ */
+export function toContrastStretchedGrayscale(rgba: Uint8ClampedArray, invert: boolean): void {
+  const pixelCount = Math.floor(rgba.length / 4);
+  if (pixelCount === 0) return;
+
+  const hist = new Uint32Array(256);
+  for (let i = 0; i + 3 < rgba.length; i += 4) {
+    const luma = Math.min(
+      255,
+      Math.max(
+        0,
+        Math.round(0.299 * (rgba[i] ?? 0) + 0.587 * (rgba[i + 1] ?? 0) + 0.114 * (rgba[i + 2] ?? 0)),
+      ),
+    );
+    hist[luma] = (hist[luma] ?? 0) + 1;
+  }
+
+  const lowTarget = Math.floor(pixelCount * 0.05);
+  const highTarget = Math.floor(pixelCount * 0.95);
+  let p5 = 0;
+  let p95 = 255;
+  let running = 0;
+  let foundLow = false;
+  for (let l = 0; l < 256; l++) {
+    running += hist[l] ?? 0;
+    if (!foundLow && running > lowTarget) {
+      p5 = l;
+      foundLow = true;
+    }
+    if (running >= highTarget && running > 0) {
+      p95 = l;
+      break;
+    }
+  }
+
+  const span = p95 - p5;
+  for (let i = 0; i + 3 < rgba.length; i += 4) {
+    const luma = Math.round(
+      0.299 * (rgba[i] ?? 0) + 0.587 * (rgba[i + 1] ?? 0) + 0.114 * (rgba[i + 2] ?? 0),
+    );
+    let out = span >= 12 ? Math.round(((luma - p5) * 255) / span) : luma;
+    out = Math.min(255, Math.max(0, out));
+    if (invert) out = 255 - out;
+    rgba[i] = out;
+    rgba[i + 1] = out;
+    rgba[i + 2] = out;
+    rgba[i + 3] = 255;
+  }
 }
 
 export function computeDhashHexFromGrayscale9x8(lumas: Uint8Array): string {

@@ -4,6 +4,7 @@ import {
   computeMobileStatusCropTop,
   computeTargetOcrSize,
   computeVerticalTiles,
+  toContrastStretchedGrayscale,
 } from "./image-math.ts";
 
 export interface HashAndThumbResult {
@@ -97,6 +98,8 @@ export function prepareForOcr(blob: Blob): Promise<ImageData[]> {
 
       const canvas = new OffscreenCanvas(targetWidth, targetHeight);
       const ctx = get2dContext(canvas);
+      ctx.imageSmoothingEnabled = true;
+      ctx.imageSmoothingQuality = "high";
       ctx.drawImage(
         bitmap,
         0,
@@ -115,16 +118,9 @@ export function prepareForOcr(blob: Blob): Promise<ImageData[]> {
       probeCtx.drawImage(canvas, 0, 0, 64, 64);
       const medianLuma = computeMedianLuminance(probeCtx.getImageData(0, 0, 64, 64).data);
 
-      if (medianLuma < 110) {
-        const full = ctx.getImageData(0, 0, targetWidth, targetHeight);
-        const px = full.data;
-        for (let i = 0; i + 3 < px.length; i += 4) {
-          px[i] = 255 - (px[i] ?? 0);
-          px[i + 1] = 255 - (px[i + 1] ?? 0);
-          px[i + 2] = 255 - (px[i + 2] ?? 0);
-        }
-        ctx.putImageData(full, 0, 0);
-      }
+      const full = ctx.getImageData(0, 0, targetWidth, targetHeight);
+      toContrastStretchedGrayscale(full.data, medianLuma < 110);
+      ctx.putImageData(full, 0, 0);
 
       const tiles = computeVerticalTiles(targetHeight);
       return tiles.map((tile) => ctx.getImageData(0, tile.y, targetWidth, tile.height));
