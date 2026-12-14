@@ -11,7 +11,7 @@ const HARD_SENSITIVE_NON_OTP_PATTERN =
   /\b(w-?2|tax\s+return|passport|ssn|social\s+security|aadhaar|pan\s+card|iban|routing\s+number|diagnosis|prescription|lab\s+report|medical\s+record|insurance\s+policy|policy\s+no|court\s+order|legal\s+agreement|contract\s+agreement|bank\s+statement|invoice)\b/i;
 
 const SOFT_SENSITIVE_PATTERN =
-  /\b(tax|account\s+no\.?|account\s+number|routing|contract|agreement|court|statement|medical|legal|financial)\b/i;
+  /\b(tax|account\s+no\.?|account\s+number|routing\s+number|bank\s+statement|account\s+statement|billing\s+statement|financial\s+statement|credit\s+card\s+statement|legal\s+agreement|contract\s+agreement|court\s+order|medical\s+bill)\b/i;
 
 const SHORT_LIVED_OTP_HINT =
   /\b(valid\s+for\s+\d+\s*(?:min|mins|minute|minutes|sec|secs|seconds)|do\s+not\s+share|expires\s+in\s+\d+\s*min)\b/i;

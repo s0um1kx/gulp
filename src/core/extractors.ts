@@ -60,6 +60,14 @@ const COUPON_STOPWORDS = new Set([
   "OFFER",
   "APPLY",
   "CHECKOUT",
+  "QUALITY",
+  "EXAMPLES",
+  "EDITOR",
+  "AGAINST",
+  "REVIEW",
+  "BLOCK",
+  "SNIPPET",
+  "BASE-AWARE",
 ]);
 
 function makeEndOfDayUtc(year: number, month0: number, day: number): number | null {
@@ -167,6 +175,7 @@ function extractDates(text: string, nowMs: number): ExtractedDateSignal[] {
     }
   }
 
+  // Handle common OCR ".Al" (capital A + lowercase L) confusion for ".ai" domains removed from extractDates
   return results;
 }
 
@@ -201,13 +210,29 @@ function extractCodes(text: string): ExtractedCodeSignal[] {
     }
   }
 
-  // Coupon / promo codes
+  // Coupon / promo codes: require explicit promo/coupon/voucher/use-code or "code:" separator,
+  // and require digits or native uppercase in the raw text so prose like "code quality" never triggers.
+  const isLikelyCouponToken = (rawToken: string): boolean => {
+    const upper = rawToken.toUpperCase();
+    if (COUPON_STOPWORDS.has(upper) || upper.length < 4) return false;
+    const hasDigit = /\d/.test(rawToken);
+    const isNativeUpper = rawToken === upper && /[A-Z]{4,}/.test(rawToken);
+    return hasDigit || isNativeUpper;
+  };
+
   for (const m of text.matchAll(
-    /\b(?:promo\s*code|coupon\s*code|voucher\s*code|use\s+code|code)\s*[:#-]?\s*([A-Z0-9][A-Z0-9-]{3,17})\b/gi,
+    /\b(?:promo\s*code|coupon\s*code|voucher\s*code|discount\s*code|use\s+code)\s*[:#-]?\s*([A-Za-z0-9][A-Za-z0-9-]{3,17})\b/gi,
   )) {
-    const candidate = (m[1] ?? "").toUpperCase();
-    if (!COUPON_STOPWORDS.has(candidate) && /[A-Z]/.test(candidate) && candidate.length >= 4) {
-      pushCode(candidate, "coupon", "code_coupon_keyword");
+    const rawCandidate = m[1] ?? "";
+    if (isLikelyCouponToken(rawCandidate)) {
+      pushCode(rawCandidate.toUpperCase(), "coupon", "code_coupon_keyword");
+    }
+  }
+
+  for (const m of text.matchAll(/\bcode\s*[:#]\s*([A-Za-z0-9][A-Za-z0-9-]{3,17})\b/gi)) {
+    const rawCandidate = m[1] ?? "";
+    if (isLikelyCouponToken(rawCandidate)) {
+      pushCode(rawCandidate.toUpperCase(), "coupon", "code_coupon_separator");
     }
   }
 
@@ -249,6 +274,15 @@ function extractUrls(text: string): ExtractedUrlSignal[] {
     if (domain && !seen.has(domain)) {
       seen.add(domain);
       results.push({ raw, domain, rule: "url_bare_domain" });
+    }
+  }
+
+  // Handle common OCR ".Al" (capital A + lowercase L) confusion for ".ai" domains
+  for (const m of text.matchAll(/(?<![@\w.])\b([A-Za-z0-9-]{3,})\.Al\b(?!\s*\()/g)) {
+    const domain = `${(m[1] ?? "").toLowerCase()}.ai`;
+    if (!seen.has(domain)) {
+      seen.add(domain);
+      results.push({ raw: m[0], domain, rule: "url_ai_ocr_domain" });
     }
   }
 

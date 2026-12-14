@@ -7,6 +7,8 @@ import {
   type CoreEvalResult,
 } from "./types.ts";
 
+const SIXTY_DAYS_MS = 60 * 24 * 60 * 60 * 1000;
+
 const PROMO_KEYWORDS =
   /\b(valid\s+till|valid\s+until|expires|expired|offer\s+ends|coupon|promo|voucher|discount|deal)\b/i;
 
@@ -16,6 +18,31 @@ const EVENT_TICKET_KEYWORDS =
 function formatUtcTimestamp(ms: number): string {
   const iso = new Date(ms).toISOString().slice(0, 10);
   return formatIsoDateForReason(iso);
+}
+
+function classifyReferenceKeep(normalizedText: string): string {
+  if (
+    /(?:\b(?:pointer|struct|array|function|algorithm|complexity|rubric|interview|question|python|typescript|javascript|editor|variable|recursion|binary)\b|\b\d+\.\s+[A-Z])/i.test(
+      normalizedText,
+    )
+  ) {
+    return "Keep: notes, code, or interview prep";
+  }
+  if (
+    /\b(?:course|assignment|lecture|syllabus|tutorial|module|certification|coursera|udemy|deeplearning)\b/i.test(
+      normalizedText,
+    )
+  ) {
+    return "Keep: course or study material";
+  }
+  if (
+    /\b(?:what would|what is the|if you could|upvote|retweet|followers|linkedin|reddit|storytelling)\b/i.test(
+      normalizedText,
+    )
+  ) {
+    return "Keep: social post or Q&A";
+  }
+  return "Keep: reference screenshot (no expiry detected)";
 }
 
 /**
@@ -138,7 +165,7 @@ export function evaluateScreenshot(input: CoreEvalInput, nowMs: number): CoreEva
     }
   }
 
-  // 5. URL present -> Review (even if wallpaper/UI icons lowered mean OCR confidence)
+  // 5. URL present -> Review
   if (signals.urls.length > 0) {
     const firstUrl = signals.urls[0]!;
     return {
@@ -151,7 +178,32 @@ export function evaluateScreenshot(input: CoreEvalInput, nowMs: number): CoreEva
     };
   }
 
-  // 6. Visual/low-text guardrail
+  // 6. Burst capture -> Review
+  if (input.burstOf) {
+    return {
+      ocrGist,
+      signals,
+      verdictTier: "review",
+      verdictCategory: "burst_capture_review",
+      reasonLine: `Taken ${input.burstOf.deltaSeconds}s after ${input.burstOf.earlierFilename} — keep only the best shot?`,
+      ruleEvidence: [`burst_delta_s:${input.burstOf.deltaSeconds}`],
+    };
+  }
+
+  // 7. Non-promo past date -> Review
+  if (!guardrail && pastDates.length > 0 && hasHighMeanConf) {
+    const targetDate = pastDates[0]!;
+    return {
+      ocrGist,
+      signals,
+      verdictTier: "review",
+      verdictCategory: "past_date_review",
+      reasonLine: `Past date found (${formatIsoDateForReason(targetDate.iso)}): check if still needed`,
+      ruleEvidence: [`past_date:${targetDate.iso}`],
+    };
+  }
+
+  // 8. Visual/low-text guardrail stays protected in Keep
   if (guardrail) {
     return {
       ocrGist,
@@ -163,7 +215,20 @@ export function evaluateScreenshot(input: CoreEvalInput, nowMs: number): CoreEva
     };
   }
 
-  // 7. Low OCR reliability gate
+  // 9. Older non-guardrail capture (> 60 days) -> Review
+  if (input.capturedAt > 0 && nowMs - input.capturedAt > SIXTY_DAYS_MS) {
+    const daysAgo = Math.round((nowMs - input.capturedAt) / (24 * 60 * 60 * 1000));
+    return {
+      ocrGist,
+      signals,
+      verdictTier: "review",
+      verdictCategory: "stale_capture_review",
+      reasonLine: `Captured ${daysAgo} days ago — still need this screenshot?`,
+      ruleEvidence: [`age_days:${daysAgo}`],
+    };
+  }
+
+  // 10. Low OCR reliability gate
   if (!hasHighMeanConf) {
     return {
       ocrGist,
@@ -175,13 +240,13 @@ export function evaluateScreenshot(input: CoreEvalInput, nowMs: number): CoreEva
     };
   }
 
-  // 8. Default safe fallback
+  // 11. Content-aware reference Keep
   return {
     ocrGist,
     signals,
     verdictTier: "keep",
-    verdictCategory: "low_confidence_keep",
-    reasonLine: "Not sure why this can be deleted, keeping to be safe",
-    ruleEvidence: ["no_safe_expiry_rule_matched"],
+    verdictCategory: "reference_keep",
+    reasonLine: classifyReferenceKeep(normalizedText),
+    ruleEvidence: ["reference_keep"],
   };
 }

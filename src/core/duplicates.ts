@@ -1,4 +1,4 @@
-import type { DuplicateReference } from "./types.ts";
+import type { BurstReference, DuplicateReference } from "./types.ts";
 
 export interface DuplicateCandidate {
   id: string;
@@ -113,4 +113,38 @@ export function assignDuplicates(items: DuplicateCandidate[]): Map<string, Dupli
 
 function isDegenerateDhash(dhash: string): boolean {
   return dhash === "0000000000000000" || dhash === "ffffffffffffffff";
+}
+
+/**
+ * Finds non-duplicate screenshots captured within windowMs (default 90s) of an earlier
+ * screenshot with matching aspect ratio so burst shots surface in Review.
+ */
+export function findBurstCaptures(
+  items: DuplicateCandidate[],
+  excludedIds: Set<string>,
+  windowMs = 90_000,
+): Map<string, BurstReference> {
+  const bursts = new Map<string, BurstReference>();
+  const active = items
+    .filter((i) => !excludedIds.has(i.id) && i.capturedAt > 0)
+    .sort(compareSurvivorOrder);
+
+  let anchor: DuplicateCandidate | null = null;
+  for (const item of active) {
+    if (
+      anchor &&
+      item.capturedAt > anchor.capturedAt &&
+      item.capturedAt - anchor.capturedAt <= windowMs &&
+      aspectsMatchWithin5Percent(anchor, item)
+    ) {
+      bursts.set(item.id, {
+        earlierId: anchor.id,
+        earlierFilename: displayLabel(anchor),
+        deltaSeconds: Math.max(1, Math.round((item.capturedAt - anchor.capturedAt) / 1000)),
+      });
+    } else {
+      anchor = item;
+    }
+  }
+  return bursts;
 }

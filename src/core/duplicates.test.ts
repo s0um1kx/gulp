@@ -1,5 +1,10 @@
 import { describe, expect, it } from "vitest";
-import { assignDuplicates, hammingDistanceHex, type DuplicateCandidate } from "./duplicates.ts";
+import {
+  assignDuplicates,
+  findBurstCaptures,
+  hammingDistanceHex,
+  type DuplicateCandidate,
+} from "./duplicates.ts";
 
 function makeCandidate(overrides: Partial<DuplicateCandidate> & { id: string }): DuplicateCandidate {
   return {
@@ -53,5 +58,18 @@ describe("duplicates", () => {
     expect(result.has("orig")).toBe(false);
     expect(result.get("near")?.matchKind).toBe("near");
     expect(result.has("wide")).toBe(false);
+  });
+
+  it("detects burst captures taken within 90s of an earlier screenshot", () => {
+    const a = makeCandidate({ id: "a", capturedAt: 100_000 });
+    const b = makeCandidate({ id: "b", capturedAt: 109_000 });
+    const c = makeCandidate({ id: "c", capturedAt: 500_000 });
+    const bursts = findBurstCaptures([a, b, c], new Set());
+    expect(bursts.get("b")).toEqual({
+      earlierId: "a",
+      earlierFilename: "a.png",
+      deltaSeconds: 9,
+    });
+    expect(bursts.has("c")).toBe(false);
   });
 });

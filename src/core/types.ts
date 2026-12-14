@@ -6,9 +6,13 @@ export type VerdictRuleCategory =
   | "expired_promo"
   | "duplicate"
   | "url_review"
+  | "burst_capture_review"
+  | "past_date_review"
+  | "stale_capture_review"
   | "guardrail_chat"
   | "guardrail_visual_or_face"
   | "guardrail_sensitive_doc"
+  | "reference_keep"
   | "low_confidence_keep";
 
 export type ItemState =
@@ -59,6 +63,12 @@ export interface DuplicateReference {
   matchKind: "exact" | "near";
 }
 
+export interface BurstReference {
+  earlierId: string;
+  earlierFilename: string;
+  deltaSeconds: number;
+}
+
 export interface ScreenshotItem {
   id: string;
   schemaVersion: 1;
@@ -106,6 +116,7 @@ export interface CoreEvalInput {
   height: number;
   capturedAt: number;
   duplicateOf?: DuplicateReference;
+  burstOf?: BurstReference;
   /** Optional threshold override for evaluation curve sweeps (default 55). */
   minMeanConf?: number;
 }

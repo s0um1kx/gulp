@@ -43,15 +43,15 @@ describe("extractSignals", () => {
     );
   });
 
-  it("handles reverse OTP phrasing and ignores code member calls in bare URL extraction", () => {
+  it("ignores lowercase prose after code and catches Deeplearning.Al domain", () => {
     const signals = extractSignals(
-      "739201 is your OTP to login.\nconsole.log(item)\nVisit tembo.io/docs",
+      "739201 is your OTP to login.\ncode quality and code examples and Code Editor\n© Deeplearning.Al Courses\nVisit tembo.io/docs",
       NOW_MS,
     );
     expect(signals.codes).toEqual([
       expect.objectContaining({ raw: "739201", kind: "otp" }),
     ]);
-    expect(signals.urls.map((u) => u.domain)).toEqual(["tembo.io"]);
+    expect(signals.urls.map((u) => u.domain)).toEqual(["tembo.io", "deeplearning.ai"]);
   });
 });
 

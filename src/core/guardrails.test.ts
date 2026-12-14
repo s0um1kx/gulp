@@ -34,6 +34,14 @@ describe("checkGuardrails", () => {
     expect(match?.category).toBe("guardrail_chat");
   });
 
+  it("does not falsely flag coding notes containing the word statement", () => {
+    const text =
+      "1. Process-Locked Practice Editor: Write a dry-run step and complexity statement before coding.";
+    const signals = extractSignals(text, NOW_MS);
+    const match = checkGuardrails({ ocrText: text, signals });
+    expect(match).toBeNull();
+  });
+
   it("vetoes photos and low-text captures (< 12 tokens)", () => {
     const text = "Sunset beach trip 2025";
     const signals = extractSignals(text, NOW_MS);

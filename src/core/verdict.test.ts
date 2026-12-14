@@ -127,4 +127,54 @@ describe("evaluateScreenshot", () => {
     expect(res.verdictCategory).toBe("url_review");
     expect(res.ocrGist).toContain("Tembo");
   });
+
+  it("routes burst captures and >60 day screenshots to review and labels coding notes in keep", () => {
+    const burst = evaluateScreenshot(
+      {
+        id: "b1",
+        ocrText: "1. Process-Locked Practice Editor for coding interviews and static verification.",
+        ocrMeanConf: 88,
+        ocrMinCodeConf: 88,
+        width: 1280,
+        height: 720,
+        capturedAt: NOW_MS - 1000,
+        burstOf: { earlierId: "b0", earlierFilename: "shot1.png", deltaSeconds: 9 },
+      },
+      NOW_MS,
+    );
+    expect(burst.verdictTier).toBe("review");
+    expect(burst.verdictCategory).toBe("burst_capture_review");
+
+    const stale = evaluateScreenshot(
+      {
+        id: "old1",
+        ocrText: "Interesting product launch page without any explicit link or expiry date shown.",
+        ocrMeanConf: 85,
+        ocrMinCodeConf: 85,
+        width: 1280,
+        height: 720,
+        capturedAt: NOW_MS - 90 * 24 * 3600 * 1000,
+      },
+      NOW_MS,
+    );
+    expect(stale.verdictTier).toBe("review");
+    expect(stale.verdictCategory).toBe("stale_capture_review");
+
+    const freshNote = evaluateScreenshot(
+      {
+        id: "note1",
+        ocrText:
+          "UNIT POINTERS: Concepts, initialization of pointer variables, pointers as function arguments, passing by reference and arrays.",
+        ocrMeanConf: 90,
+        ocrMinCodeConf: 90,
+        width: 1280,
+        height: 720,
+        capturedAt: NOW_MS - 5 * 24 * 3600 * 1000,
+      },
+      NOW_MS,
+    );
+    expect(freshNote.verdictTier).toBe("keep");
+    expect(freshNote.verdictCategory).toBe("reference_keep");
+    expect(freshNote.reasonLine).toContain("notes, code");
+  });
 });
