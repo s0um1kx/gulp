@@ -1,4 +1,4 @@
-import { assignDuplicates } from "../core/duplicates.ts";
+import { assignDuplicates, findBurstCaptures } from "../core/duplicates.ts";
 import {
   type DuplicateReference,
   type ExtractedSignals,
@@ -36,6 +36,35 @@ const MAX_AUTO_RETRIES = 2;
 function isSupportedImage(name: string): boolean {
   const lower = name.toLowerCase();
   return IMAGE_EXTENSIONS.some((ext) => lower.endsWith(ext));
+}
+
+function parseCaptureTimestampFromFilename(filename: string | null, fallbackMs: number): number {
+  if (!filename) return fallbackMs;
+  const spaced = filename.match(/\b(20\d{2})-(\d{2})-(\d{2})[ _-](\d{2})[-:]?(\d{2})[-:]?(\d{2})\b/);
+  if (spaced) {
+    const ms = new Date(
+      Number(spaced[1]),
+      Number(spaced[2]) - 1,
+      Number(spaced[3]),
+      Number(spaced[4]),
+      Number(spaced[5]),
+      Number(spaced[6]),
+    ).getTime();
+    if (Number.isFinite(ms)) return ms;
+  }
+  const compact = filename.match(/\b(20\d{2})(\d{2})(\d{2})[_-](\d{2})(\d{2})(\d{2})\b/);
+  if (compact) {
+    const ms = new Date(
+      Number(compact[1]),
+      Number(compact[2]) - 1,
+      Number(compact[3]),
+      Number(compact[4]),
+      Number(compact[5]),
+      Number(compact[6]),
+    ).getTime();
+    if (Number.isFinite(ms)) return ms;
+  }
+  return fallbackMs;
 }
 
 function emptySignals(): ExtractedSignals {
@@ -196,7 +225,10 @@ export class IngestionPipeline {
           byteSize: scanned.byteSize,
           width: prep.width,
           height: prep.height,
-          capturedAt: scanned.lastModified || this.now(),
+          capturedAt: parseCaptureTimestampFromFilename(
+            scanned.name,
+            scanned.lastModified || this.now(),
+          ),
           now: this.now(),
           thumbnailWebp: prep.thumbnailWebp,
         });
@@ -226,7 +258,10 @@ export class IngestionPipeline {
     // Pass 1: Fast hash + thumbnail + store original blob for copy mode
     for (let i = 0; i < imageFiles.length; i++) {
       const file = imageFiles[i]!;
-      const capturedAt = file.lastModified || this.now();
+      const capturedAt = parseCaptureTimestampFromFilename(
+        file.name,
+        file.lastModified || this.now(),
+      );
       const key = `${file.name}|${file.size}|${capturedAt}`;
       if (seenKeys.has(key)) continue;
 
@@ -269,6 +304,10 @@ export class IngestionPipeline {
     try {
       const dupMap = existingDupMap ?? (await this.recomputeDuplicates());
       const projections = await this.deps.storage.listProjections();
+      const active = projections.filter(
+        (p) => p.state === "queued" || p.state === "ocr_done" || p.state === "triaged",
+      );
+      const burstMap = findBurstCaptures(active, new Set(dupMap.keys()));
       const pending = projections.filter(
         (p) =>
           (p.state === "queued" || p.state === "ocr_done") &&
@@ -315,6 +354,7 @@ export class IngestionPipeline {
           }
 
           const dupRef = dupMap.get(working.id);
+          const burstRef = burstMap.get(working.id);
           const evalRes = evaluateScreenshot(
             {
               id: working.id,
@@ -325,6 +365,7 @@ export class IngestionPipeline {
               height: working.height,
               capturedAt: working.capturedAt,
               duplicateOf: dupRef,
+              burstOf: burstRef,
             },
             this.now(),
           );
@@ -368,6 +409,7 @@ export class IngestionPipeline {
     for (const item of failed) {
       await this.deps.storage.putItem({
         ...item,
+        capturedAt: parseCaptureTimestampFromFilename(item.originalFilename, item.capturedAt),
         state: "queued",
         retryCount: 0,
         errorMessage: undefined,
@@ -386,6 +428,7 @@ export class IngestionPipeline {
       if (!item) continue;
       await this.deps.storage.putItem({
         ...item,
+        capturedAt: parseCaptureTimestampFromFilename(item.originalFilename, item.capturedAt),
         state: "queued",
         retryCount: 0,
         errorMessage: undefined,
