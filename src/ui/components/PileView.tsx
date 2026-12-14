@@ -29,34 +29,35 @@ export function PileView({
 
   if (items.length === 0) {
     return (
-      <div className="rounded-2xl border border-dashed border-slate-800 p-10 text-center text-sm text-slate-400">
+      <div className="gulp-fr items-center border-2 border-dashed border-[rgba(16,41,28,0.2)] p-12 text-center text-[15px] text-[var(--soft)] shadow-none">
         No screenshots in this pile yet.
       </div>
     );
   }
 
   return (
-    <div className="space-y-4">
+    <div className="space-y-5">
       {tier === "safe" && (
-        <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-slate-800 bg-slate-900/60 px-4 py-3">
-          <p className="text-sm text-slate-300">
-            {items.length} screenshot{items.length === 1 ? "" : "s"} marked Safe with explicit
-            reasons. Moving to trash is reversible for 30 days.
+        <div className="gulp-fr flex-row flex-wrap items-center justify-between gap-4 px-5 py-4">
+          <p className="m-0 text-[15px] text-[var(--soft)]">
+            <span className="font-mono-tabular font-semibold text-[var(--ink)]">{items.length}</span>{" "}
+            screenshot{items.length === 1 ? "" : "s"} marked Safe with plain-English proof. Moving
+            to trash stays reversible for 30 days.
           </p>
           <button
             type="button"
             disabled={!bulkUnlocked}
             onClick={() => onMoveToTrash(items.map((i) => i.id))}
-            className="rounded-lg bg-rose-500 px-4 py-2 text-sm font-semibold text-white hover:bg-rose-400 disabled:cursor-not-allowed disabled:opacity-40"
+            className="gulp-btn gulp-btn-lily"
           >
             {bulkUnlocked
-              ? `Move all ${items.length} Safe to trash`
-              : "Finish 5-item trust check to bulk trash"}
+              ? `Move ${items.length} to trash`
+              : "Finish 5-item gut check to bulk trash"}
           </button>
         </div>
       )}
 
-      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
+      <div className="grid grid-cols-1 gap-5 sm:grid-cols-2 lg:grid-cols-3">
         {visibleItems.map((item) => (
           <VerdictCard
             key={item.id}
@@ -74,7 +75,7 @@ export function PileView({
           <button
             type="button"
             onClick={() => setVisibleLimit((prev) => prev + PAGE_SIZE)}
-            className="rounded-lg border border-slate-700 bg-slate-900 px-4 py-2 text-sm text-slate-200 hover:bg-slate-800"
+            className="gulp-btn"
           >
             Show {Math.min(PAGE_SIZE, items.length - visibleLimit)} more (
             {items.length - visibleLimit} remaining)

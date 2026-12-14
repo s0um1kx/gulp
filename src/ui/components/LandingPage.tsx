@@ -1,56 +1,5 @@
-import { useRef, useState, type PointerEvent as ReactPointerEvent } from "react";
-
-interface DraggableStickerProps {
-  label: string;
-}
-
-function DraggableBookmarkSticker({ label }: DraggableStickerProps) {
-  const [offset, setOffset] = useState({ x: 0, y: 0, rotate: -4 });
-  const [dragging, setDragging] = useState(false);
-  const startRef = useRef<{ x: number; y: number } | null>(null);
-
-  const handlePointerDown = (e: ReactPointerEvent<HTMLDivElement>) => {
-    e.currentTarget.setPointerCapture(e.pointerId);
-    startRef.current = { x: e.clientX - offset.x, y: e.clientY - offset.y };
-    setDragging(true);
-  };
-
-  const handlePointerMove = (e: ReactPointerEvent<HTMLDivElement>) => {
-    if (!dragging || !startRef.current) return;
-    const dx = Math.max(-72, Math.min(72, e.clientX - startRef.current.x));
-    const dy = Math.max(-56, Math.min(56, e.clientY - startRef.current.y));
-    setOffset({ x: dx, y: dy, rotate: dx * 0.14 - 4 });
-  };
-
-  const handlePointerUp = () => {
-    setDragging(false);
-    startRef.current = null;
-    setOffset({ x: 0, y: 0, rotate: -4 });
-  };
-
-  return (
-    <div
-      role="presentation"
-      onPointerDown={handlePointerDown}
-      onPointerMove={handlePointerMove}
-      onPointerUp={handlePointerUp}
-      onPointerCancel={handlePointerUp}
-      title="Drag me"
-      style={{
-        transform: `translate3d(${offset.x}px, ${offset.y}px, 0) rotate(${offset.rotate}deg)`,
-        transition: dragging
-          ? "none"
-          : "transform 480ms cubic-bezier(0.34, 1.4, 0.64, 1)",
-      }}
-      className="floating-chip absolute right-5 bottom-5 z-20 cursor-grab select-none touch-none active:cursor-grabbing"
-    >
-      <span className="inline-flex h-5 w-5 items-center justify-center rounded-full bg-[#4096F7] text-[11px] font-semibold text-white">
-        G
-      </span>
-      <span>{label}</span>
-    </div>
-  );
-}
+import type { CSSProperties } from "react";
+import { GulpLogo } from "./GulpLogo.tsx";
 
 interface LandingPageProps {
   supportsDirectoryPicker: boolean;
@@ -61,6 +10,8 @@ interface LandingPageProps {
   onImportFiles: () => void;
 }
 
+type TiltStyle = CSSProperties & { "--r": string };
+
 export function LandingPage({
   supportsDirectoryPicker,
   dragActive,
@@ -69,212 +20,288 @@ export function LandingPage({
   onPickFolder,
   onImportFiles,
 }: LandingPageProps) {
+  const primaryAction = supportsDirectoryPicker ? onPickFolder : onImportFiles;
+  const primaryLabel = supportsDirectoryPicker
+    ? "Pick a screenshots folder"
+    : "Choose screenshots";
+
   return (
-    <div className="space-y-16 pt-4">
-      <section className="grid grid-cols-1 items-center gap-10 lg:grid-cols-12 lg:gap-12">
-        <div className="space-y-6 lg:col-span-5">
-          <h1 className="heading-editorial animate-fade-up text-[42px] sm:text-[54px] lg:text-[62px]">
-            Clear what expired.
+    <div
+      className={`gulp-lp min-h-screen transition-colors ${
+        dragActive ? "ring-4 ring-inset ring-[var(--lily)]" : ""
+      }`}
+    >
+      {/* Nav */}
+      <div className="mx-auto max-w-[1160px] px-6 sm:px-8">
+        <nav className="flex h-[72px] items-center justify-between gap-4">
+          <a href="#top" className="no-underline">
+            <GulpLogo />
+          </a>
+
+          <div className="hidden items-center gap-7 text-[16px] md:flex">
+            <a href="#piles" className="text-[var(--soft)] no-underline hover:text-[var(--ink)]">
+              How it works
+            </a>
+            <a href="#receipts" className="text-[var(--soft)] no-underline hover:text-[var(--ink)]">
+              Receipts
+            </a>
+            <a href="#trust" className="text-[var(--soft)] no-underline hover:text-[var(--ink)]">
+              Trust
+            </a>
+          </div>
+
+          <button
+            type="button"
+            onClick={indexedCount > 0 ? onOpenApp : primaryAction}
+            className="gulp-btn gulp-btn-primary min-h-[44px] px-5 text-[15px] sm:min-h-[48px] sm:px-6 sm:text-[16px]"
+          >
+            {indexedCount > 0 ? `Open workspace (${indexedCount})` : "Try Gulp now"}
+          </button>
+        </nav>
+      </div>
+
+      {/* Hero */}
+      <header
+        id="top"
+        className="mx-auto flex max-w-[1160px] flex-wrap items-center justify-between gap-12 px-6 pt-12 sm:px-8 sm:pt-16"
+      >
+        <div className="max-w-[640px] flex-[1_1_520px]">
+          <span className="gulp-chip gulp-chip-neutral text-[14px]">
+            Local-first. Open source.
+          </span>
+          <h1 className="font-display mt-[22px] text-[clamp(48px,8vw,104px)] leading-[0.96] font-extrabold tracking-[-0.045em] text-[var(--ink)]">
+            delete without the dread.
           </h1>
-          <p
-            className="animate-fade-up max-w-[40ch] text-[16px] leading-[1.6] text-[#5B616E] sm:text-[18px]"
-            style={{ animationDelay: "120ms" }}
-          >
-            Local-first screenshot triage in your browser. Every delete suggestion comes with
-            plain-English proof and a 30-day undo folder.
+          <p className="mt-6 max-w-[34ch] text-[20px] leading-[1.4] text-[var(--soft)] sm:text-[21px]">
+            Gulp is the local-first AI that tells you which screenshots are safe to delete, shows
+            its receipts, and lets you undo for 30 days.
           </p>
 
-          <div
-            className="animate-fade-up flex flex-wrap items-center gap-3 pt-1"
-            style={{ animationDelay: "200ms" }}
-          >
-            {indexedCount > 0 ? (
-              <>
-                <button
-                  type="button"
-                  onClick={onOpenApp}
-                  className="btn-pill-primary px-6 py-3 text-[15px]"
-                >
-                  Open workspace ({indexedCount})
-                </button>
-                <button
-                  type="button"
-                  onClick={supportsDirectoryPicker ? onPickFolder : onImportFiles}
-                  className="btn-pill-secondary px-5 py-3 text-[15px]"
-                >
-                  {supportsDirectoryPicker ? "Pick new folder" : "Import more"}
-                </button>
-              </>
-            ) : supportsDirectoryPicker ? (
-              <>
-                <button
-                  type="button"
-                  onClick={onPickFolder}
-                  className="btn-pill-primary px-6 py-3 text-[15px]"
-                >
-                  Pick screenshots folder
-                </button>
-                <button
-                  type="button"
-                  onClick={onImportFiles}
-                  className="btn-pill-secondary px-5 py-3 text-[15px]"
-                >
-                  Import screenshots
-                </button>
-                <button
-                  type="button"
-                  onClick={onOpenApp}
-                  className="btn-pill-secondary px-5 py-3 text-[15px]"
-                >
-                  Open workspace
-                </button>
-              </>
-            ) : (
-              <>
-                <button
-                  type="button"
-                  onClick={onImportFiles}
-                  className="btn-pill-primary px-6 py-3 text-[15px]"
-                >
-                  Import screenshots
-                </button>
-                <button
-                  type="button"
-                  onClick={onOpenApp}
-                  className="btn-pill-secondary px-5 py-3 text-[15px]"
-                >
-                  Open workspace
-                </button>
-              </>
+          <div className="mt-8 flex flex-wrap items-center gap-2.5">
+            <button
+              type="button"
+              onClick={primaryAction}
+              className="gulp-btn gulp-btn-primary min-h-[52px] px-6 text-[16px]"
+            >
+              {primaryLabel}
+            </button>
+            {supportsDirectoryPicker && (
+              <button
+                type="button"
+                onClick={onImportFiles}
+                className="gulp-btn min-h-[52px] bg-white px-5 text-[16px]"
+              >
+                Choose files
+              </button>
             )}
+            <button
+              type="button"
+              onClick={onOpenApp}
+              className="gulp-btn min-h-[52px] bg-white px-5 text-[16px]"
+            >
+              {indexedCount > 0 ? `Open workspace (${indexedCount})` : "Open canvas"}
+            </button>
           </div>
+
+          <p className="mt-3.5 text-[15px] text-[var(--soft)]">
+            Runs on your device. Nothing is uploaded. Or drop PNG, JPG, or WebP files anywhere.
+          </p>
         </div>
 
-        <div className="lg:col-span-7">
+        {/* Hero rising card deck */}
+        <div className="relative h-[480px] w-full max-w-[420px] flex-[0_1_420px]">
           <div
-            className={`stage-plinth animate-device-rise relative flex min-h-[470px] flex-col items-center justify-end overflow-hidden px-6 pt-10 transition-colors sm:min-h-[540px] sm:px-10 ${
-              dragActive ? "ring-2 ring-[#4096F7] ring-offset-2" : ""
-            }`}
+            className="gulp-lp-card gulp-rise absolute left-0 top-[200px] w-[290px] sm:w-[320px]"
+            style={{ "--r": "-6deg", animationDelay: "0.1s" } as TiltStyle}
           >
-            <div
-              aria-hidden="true"
-              className="pointer-events-none absolute inset-0 bg-[radial-gradient(circle_at_50%_20%,rgba(255,255,255,0.85),transparent_70%)]"
-            />
-
-            <div
-              className="floating-chip absolute top-7 left-6 z-10 hidden sm:inline-flex"
-              style={{ transform: "rotate(-2.5deg)" }}
-            >
-              <span className="h-2 w-2 rounded-full bg-[#4096F7]" />
-              <span>Expired OTP · 14 Oct</span>
+            <div className="flex h-[88px] flex-col justify-center gap-[9px] rounded-[16px] bg-[var(--tint-keep)] p-4">
+              <i className="block h-[7px] w-[76%] rounded-[4px] bg-[rgba(16,41,28,0.18)]" />
+              <i className="block h-[7px] w-[48%] rounded-[4px] bg-[rgba(16,41,28,0.18)]" />
             </div>
-            <div
-              className="floating-chip absolute top-14 right-7 z-10 hidden sm:inline-flex"
-              style={{ transform: "rotate(2.2deg)" }}
-            >
-              <span className="h-2 w-2 rounded-full bg-[#F59E0B]" />
-              <span>Link detected</span>
+            <span className="gulp-chip gulp-chip-keep mt-[14px] mb-1.5 text-[14px]">Keep</span>
+            <p className="m-0 text-[15px] leading-[1.4] text-[var(--ink)]">
+              Keep: looks like a chat conversation
+            </p>
+          </div>
+
+          <div
+            className="gulp-lp-card gulp-rise absolute left-8 top-[100px] w-[290px] sm:left-[70px] sm:w-[320px]"
+            style={{ "--r": "4deg", animationDelay: "0.3s" } as TiltStyle}
+          >
+            <div className="flex h-[88px] flex-col justify-center gap-[9px] rounded-[16px] bg-[var(--tint-review)] p-4">
+              <i className="block h-[7px] w-[76%] rounded-[4px] bg-[rgba(16,41,28,0.18)]" />
+              <i className="block h-[7px] w-[48%] rounded-[4px] bg-[rgba(16,41,28,0.18)]" />
             </div>
-            <div
-              className="floating-chip absolute bottom-24 left-6 z-10 hidden sm:inline-flex"
-              style={{ transform: "rotate(1.8deg)" }}
-            >
-              <span className="h-2 w-2 rounded-full bg-[#8A909E]" />
-              <span>Protected · Chat</span>
+            <span className="gulp-chip gulp-chip-review mt-[14px] mb-1.5 text-[14px]">Review</span>
+            <p className="m-0 text-[15px] leading-[1.4] text-[var(--ink)]">
+              Link detected (amazon.in): verify the page still loads before deleting
+            </p>
+          </div>
+
+          <div
+            className="gulp-lp-card gulp-rise absolute left-3 top-0 w-[290px] sm:left-[30px] sm:w-[320px]"
+            style={{ "--r": "-2deg", animationDelay: "0.5s" } as TiltStyle}
+          >
+            <div className="flex h-[88px] flex-col justify-center gap-[9px] rounded-[16px] bg-[var(--tint-safe)] p-4">
+              <i className="block h-[7px] w-[76%] rounded-[4px] bg-[rgba(16,41,28,0.18)]" />
+              <i className="block h-[7px] w-[48%] rounded-[4px] bg-[rgba(16,41,28,0.18)]" />
             </div>
+            <span className="gulp-chip gulp-chip-safe mt-[14px] mb-1.5 text-[14px]">
+              Safe to delete
+            </span>
+            <p className="m-0 text-[15px] leading-[1.4] text-[var(--ink)]">
+              Expired: OTP code from 14 Oct 2025
+            </p>
+          </div>
 
-            <div className="ambient-float relative z-10 w-full max-w-[360px] translate-y-3 rounded-t-[44px] border border-[rgba(22,24,29,0.09)] bg-white p-4 pb-8 shadow-[var(--shadow-device)]">
-              <div className="mx-auto mb-4 h-1.5 w-16 rounded-full bg-[#E5E7EB]" />
+          <div
+            className="gulp-rise absolute right-0 bottom-0 rounded-full bg-[var(--ink)] px-[18px] py-2.5 text-[15px] font-semibold text-[#F7F8F6]"
+            style={{ "--r": "0deg", animationDelay: "0.9s" } as TiltStyle}
+          >
+            23 days left to recover
+          </div>
+        </div>
+      </header>
 
-              <div className="mb-3 flex items-center justify-between px-1">
-                <span className="heading-editorial text-[20px]">Gulp</span>
-                <span className="rounded-full bg-[rgba(64,150,247,0.1)] px-2.5 py-1 text-[11px] font-medium text-[#1F74D8]">
-                  30-day undo
-                </span>
-              </div>
+      {/* Three piles */}
+      <section id="piles" className="mx-auto max-w-[1160px] px-6 pt-28 sm:px-8">
+        <h2 className="font-display max-w-[14ch] text-[clamp(34px,5vw,64px)] leading-[0.96] font-extrabold tracking-[-0.045em]">
+          three piles. no guessing.
+        </h2>
 
-              <div className="space-y-2.5">
-                <div className="rounded-[18px] border border-[rgba(22,24,29,0.06)] bg-[#F8F9FB] p-3.5">
-                  <div className="flex items-center justify-between gap-2">
-                    <span className="rounded-full bg-[rgba(64,150,247,0.1)] px-2.5 py-0.5 text-[11px] font-medium text-[#1F74D8]">
-                      Safe to delete
-                    </span>
-                    <span className="font-mono-tabular text-[11px] text-[#8A909E]">184 KB</span>
-                  </div>
-                  <p className="mt-2 text-[13px] font-medium text-[#16181D]">
-                    Expired OTP code from 14 Oct 2025
-                  </p>
-                </div>
+        <div className="mt-12 grid grid-cols-1 gap-5 md:grid-cols-3">
+          <div className="gulp-lp-card shadow-none">
+            <span className="gulp-chip gulp-chip-safe">Safe to delete</span>
+            <h3 className="font-display mt-4 mb-2 text-[24px] leading-[1.1] font-bold tracking-[-0.03em]">
+              Proof first
+            </h3>
+            <p className="m-0 text-[var(--soft)]">
+              High confidence, with the reason named on the card. You confirm before anything moves
+              to the trash.
+            </p>
+          </div>
 
-                <div className="rounded-[18px] border border-[rgba(22,24,29,0.06)] bg-[#F8F9FB] p-3.5">
-                  <div className="flex items-center justify-between gap-2">
-                    <span className="rounded-full bg-[rgba(245,158,11,0.12)] px-2.5 py-0.5 text-[11px] font-medium text-[#92400E]">
-                      Review
-                    </span>
-                    <span className="font-mono-tabular text-[11px] text-[#8A909E]">412 KB</span>
-                  </div>
-                  <p className="mt-2 text-[13px] font-medium text-[#16181D]">
-                    Link detected (amazon.in), check before deleting
-                  </p>
-                </div>
+          <div className="gulp-lp-card shadow-none">
+            <span className="gulp-chip gulp-chip-review">Review</span>
+            <h3 className="font-display mt-4 mb-2 text-[24px] leading-[1.1] font-bold tracking-[-0.03em]">
+              One tap to decide
+            </h3>
+            <p className="m-0 text-[var(--soft)]">
+              Links and uncertain cases wait for you, with a one-tap Keep or Move to trash.
+            </p>
+          </div>
 
-                <div className="rounded-[18px] border border-[rgba(22,24,29,0.06)] bg-[#F8F9FB] p-3.5">
-                  <div className="flex items-center justify-between gap-2">
-                    <span className="rounded-full bg-[#EFEFF2] px-2.5 py-0.5 text-[11px] font-medium text-[#3A3F4B]">
-                      Keep
-                    </span>
-                    <span className="font-mono-tabular text-[11px] text-[#8A909E]">920 KB</span>
-                  </div>
-                  <p className="mt-2 text-[13px] font-medium text-[#16181D]">
-                    Looks like a chat conversation, keeping it safe
-                  </p>
-                </div>
-              </div>
-
-              <div className="mt-4 text-center text-[12px] text-[#8A909E]">
-                Or drop PNG, JPG, or WebP screenshots anywhere
-              </div>
-            </div>
-
-            <DraggableBookmarkSticker label="30-day safety net" />
+          <div className="gulp-lp-card shadow-none">
+            <span className="gulp-chip gulp-chip-keep">Keep</span>
+            <h3 className="font-display mt-4 mb-2 text-[24px] leading-[1.1] font-bold tracking-[-0.03em]">
+              When unsure, keep
+            </h3>
+            <p className="m-0 text-[var(--soft)]">
+              Chats, photos of people, and medical, legal or financial documents are never marked
+              Safe.
+            </p>
           </div>
         </div>
       </section>
 
-      <section className="grid grid-cols-1 gap-5 md:grid-cols-3">
-        <div className="rounded-[24px] border border-[rgba(22,24,29,0.06)] bg-[#F8F9FB] p-6">
-          <span className="rounded-full bg-white px-3 py-1 text-[12px] font-medium text-[#5B616E] shadow-[var(--shadow-xs)]">
-            Pass 1 & 2
-          </span>
-          <h2 className="heading-editorial mt-4 text-[24px]">Local OCR and hashes</h2>
-          <p className="mt-2 text-[14px] leading-[1.6] text-[#5B616E]">
-            Exact SHA-256 and perceptual dHash spot copies in seconds, then offline WASM OCR reads
-            dates and codes inside your browser.
+      {/* Receipts */}
+      <section
+        id="receipts"
+        className="mx-auto flex max-w-[1160px] flex-wrap items-center justify-between gap-14 px-6 pt-28 sm:px-8"
+      >
+        <div className="max-w-[520px] flex-[1_1_420px]">
+          <h2 className="font-display text-[clamp(34px,5vw,64px)] leading-[0.96] font-extrabold tracking-[-0.045em]">
+            every delete comes with receipts.
+          </h2>
+          <p className="mt-[22px] max-w-[40ch] text-[var(--soft)]">
+            Gulp never says Safe without naming the evidence. Open any card to see the exact rule
+            and the text it matched.
           </p>
         </div>
 
-        <div className="rounded-[24px] border border-[rgba(22,24,29,0.06)] bg-[#F8F9FB] p-6">
-          <span className="rounded-full bg-white px-3 py-1 text-[12px] font-medium text-[#5B616E] shadow-[var(--shadow-xs)]">
-            Hard guardrails
-          </span>
-          <h2 className="heading-editorial mt-4 text-[24px]">Protected by default</h2>
-          <p className="mt-2 text-[14px] leading-[1.6] text-[#5B616E]">
-            Chats, low-text photos with faces, and financial or medical documents stay in Keep
-            automatically.
-          </p>
+        <div className="gulp-lp-card w-full max-w-[460px] flex-[0_1_460px] rounded-[22px] p-7">
+          <div className="gulp-rc">
+            <span>verdict</span>
+            <span>Safe to delete</span>
+            <span>reason</span>
+            <span>Expired: OTP code from 14 Oct 2025</span>
+            <span>rule</span>
+            <span>expired_otp</span>
+            <span>matched</span>
+            <span>14 Oct 2025, in the past</span>
+            <span>undo</span>
+            <span>23 days left to recover</span>
+          </div>
+        </div>
+      </section>
+
+      {/* Trust */}
+      <section id="trust" className="mx-auto max-w-[1160px] px-6 pt-28 sm:px-8">
+        <h2 className="font-display max-w-[16ch] text-[clamp(34px,5vw,64px)] leading-[0.96] font-extrabold tracking-[-0.045em]">
+          built so a mistake is cheap.
+        </h2>
+
+        <div className="gulp-big">
+          <div>
+            <strong>30 days</strong>
+            <span className="text-[var(--soft)]">
+              to undo any delete, from a folder on your own disk
+            </span>
+          </div>
+          <div>
+            <strong>0</strong>
+            <span className="text-[var(--soft)]">
+              screenshots uploaded. OCR runs in your browser
+            </span>
+          </div>
+          <div>
+            <strong>2% or less</strong>
+            <span className="text-[var(--soft)]">
+              false-safe rate we are aiming for on held-out tests
+            </span>
+          </div>
         </div>
 
-        <div className="rounded-[24px] border border-[rgba(22,24,29,0.06)] bg-[#F8F9FB] p-6">
-          <span className="rounded-full bg-white px-3 py-1 text-[12px] font-medium text-[#5B616E] shadow-[var(--shadow-xs)]">
-            Reversible
-          </span>
-          <h2 className="heading-editorial mt-4 text-[24px]">30-day .gulp-trash</h2>
-          <p className="mt-2 text-[14px] leading-[1.6] text-[#5B616E]">
-            Desktop Chrome and Edge move confirmed shots into a local .gulp-trash folder with 1-tap
-            Undo. Other browsers build a copy-ready cleanup list.
+        <p className="mt-7 text-[15px] text-[var(--soft)]">
+          The last number is a target we are measuring, not a result.
+        </p>
+      </section>
+
+      {/* Bottom dark CTA banner */}
+      <section id="join" className="mx-auto max-w-[1160px] px-6 pt-28 sm:px-8">
+        <div className="rounded-[36px] bg-[var(--ink)] px-7 py-12 text-[#F7F8F6] sm:px-12 sm:py-16">
+          <h2 className="font-display max-w-[14ch] text-[clamp(34px,5vw,64px)] leading-[0.96] font-extrabold tracking-[-0.045em]">
+            try it on your pile.
+          </h2>
+          <div className="mt-8 flex flex-wrap items-center gap-3">
+            <button
+              type="button"
+              onClick={primaryAction}
+              className="gulp-btn gulp-btn-lily min-h-[52px] px-6 text-[16px]"
+            >
+              {primaryLabel}
+            </button>
+            <button
+              type="button"
+              onClick={onOpenApp}
+              className="gulp-btn min-h-[52px] border-[rgba(247,248,246,0.3)] px-6 text-[16px] text-[#F7F8F6] hover:bg-white/10"
+            >
+              {indexedCount > 0 ? `Open workspace (${indexedCount})` : "Open workspace"}
+            </button>
+          </div>
+          <p className="mt-3.5 text-[15px] text-[#B8CFC0]">
+            Runs locally in your browser and is open source.
           </p>
         </div>
       </section>
+
+      {/* Footer */}
+      <footer className="mx-auto flex max-w-[1160px] flex-wrap items-center justify-between gap-4 px-6 pt-14 pb-12 sm:px-8">
+        <GulpLogo decorative />
+        <p className="m-0 text-[15px] text-[var(--soft)]">
+          Local-first screenshot triage. Delete without the dread.
+        </p>
+      </footer>
     </div>
   );
 }

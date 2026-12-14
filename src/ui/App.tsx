@@ -26,13 +26,18 @@ import {
   exportJsonReport,
   exportMarkdownReport,
 } from "../core/exporter.ts";
+import type { VerdictTier } from "../core/types.ts";
 import { IdbStorageAdapter } from "../platform/db.ts";
 import { DesktopFolderAdapter } from "../platform/fs-desktop.ts";
 import { WorkerOcrClient } from "../platform/ocr-client.ts";
 import type { ItemProjection } from "../platform/ports.ts";
+import { CanvasView } from "./components/CanvasView.tsx";
+import { GulpLogo } from "./components/GulpLogo.tsx";
+import { ImportView } from "./components/ImportView.tsx";
 import { LandingPage } from "./components/LandingPage.tsx";
 import { OnboardingGate } from "./components/OnboardingGate.tsx";
 import { PileView } from "./components/PileView.tsx";
+import { ScanningView } from "./components/ScanningView.tsx";
 import { StorageBanner } from "./components/StorageBanner.tsx";
 import { TrashView } from "./components/TrashView.tsx";
 import { useAppRoute } from "./routes.ts";
@@ -49,6 +54,18 @@ function downloadTextFile(filename: string, content: string, mimeType: string): 
   anchor.click();
   URL.revokeObjectURL(url);
 }
+
+const TIER_REASON_OVERRIDE: Record<VerdictTier, string> = {
+  safe: "Marked Safe to delete by you",
+  review: "Moved to Review by you",
+  keep: "Marked Keep by you",
+};
+
+const TIER_CATEGORY_OVERRIDE: Record<VerdictTier, ItemProjection["verdictCategory"]> = {
+  safe: "expired_promo",
+  review: "stale_capture_review",
+  keep: "low_confidence_keep",
+};
 
 export function App() {
   const { route, navigate } = useAppRoute();
@@ -73,18 +90,10 @@ export function App() {
   const [onboarding, setOnboarding] = useState<OnboardingState>(() => loadOnboardingState());
   const [statusNotice, setStatusNotice] = useState<string | null>(null);
   const [copiedToast, setCopiedToast] = useState(false);
-  const [scrolled, setScrolled] = useState(false);
   const [dragActive, setDragActive] = useState(false);
 
   const fileInputRef = useRef<HTMLInputElement | null>(null);
   const folderFallbackRef = useRef<HTMLInputElement | null>(null);
-
-  useEffect(() => {
-    const onScroll = () => setScrolled(window.scrollY > 24);
-    onScroll();
-    window.addEventListener("scroll", onScroll, { passive: true });
-    return () => window.removeEventListener("scroll", onScroll);
-  }, []);
 
   const refreshProjections = useCallback(async () => {
     const list = await storage.listProjections();
@@ -156,7 +165,7 @@ export function App() {
         lastGrantedAt: Date.now(),
       });
       setNeedsReconnectDirIds((prev) => prev.filter((id) => id !== dirId));
-      navigate({ view: "app", tab: "safe" });
+      navigate({ view: "app", tab: "canvas" });
       await pipeline.ingestDesktopDirectory(dirId);
     } catch (err) {
       if (err instanceof DOMException && err.name === "AbortError") return;
@@ -178,7 +187,7 @@ export function App() {
 
   const handleBrowserFiles = async (fileList: FileList | null) => {
     if (!fileList || fileList.length === 0) return;
-    navigate({ view: "app", tab: "safe" });
+    navigate({ view: "app", tab: "canvas" });
     await pipeline.ingestBrowserFiles(Array.from(fileList));
   };
 
@@ -186,7 +195,7 @@ export function App() {
     event.preventDefault();
     setDragActive(false);
     if (event.dataTransfer.files.length > 0) {
-      navigate({ view: "app", tab: "safe" });
+      navigate({ view: "app", tab: "canvas" });
       await pipeline.ingestBrowserFiles(Array.from(event.dataTransfer.files));
     }
   };
@@ -201,15 +210,15 @@ export function App() {
     await refreshProjections();
   };
 
-  const handleKeepItem = async (id: string) => {
+  const handleSetTier = async (id: string, tier: VerdictTier) => {
     const item = await storage.getItem(id);
-    if (!item) return;
+    if (!item || item.verdictTier === tier) return;
     await storage.putItem({
       ...item,
-      verdictTier: "keep",
-      verdictCategory: "low_confidence_keep",
-      reasonLine: "Marked Keep by you",
-      userFeedback: "kept",
+      verdictTier: tier,
+      verdictCategory: TIER_CATEGORY_OVERRIDE[tier],
+      reasonLine: TIER_REASON_OVERRIDE[tier],
+      userFeedback: tier === "keep" ? "kept" : item.userFeedback,
     });
     await refreshProjections();
   };
@@ -290,11 +299,12 @@ export function App() {
     [calibrationBatch, onboarding],
   );
   const storageSummary = useMemo(() => computeStorageSummary(projections), [projections]);
-  const activeTab = route.view === "app" ? route.tab : "safe";
+  const activeTab = route.view === "app" ? route.tab : "canvas";
+  const isCardsMode = activeTab === "safe" || activeTab === "review" || activeTab === "keep";
 
   return (
     <div
-      className="min-h-screen bg-white text-[#16181D]"
+      className="min-h-screen text-[var(--ink)]"
       onDragOver={(e) => {
         e.preventDefault();
         setDragActive(true);
@@ -302,294 +312,331 @@ export function App() {
       onDragLeave={() => setDragActive(false)}
       onDrop={handleDrop}
     >
-      {/* Sticky Minimal Header (72px) */}
-      <header
-        className={`sticky top-0 z-40 h-[72px] transition-all duration-200 ${
-          scrolled
-            ? "border-b border-[rgba(22,24,29,0.07)] bg-white/82 backdrop-blur-md"
-            : "border-b border-transparent bg-white/95"
-        }`}
-      >
-        <div className="mx-auto flex h-full max-w-[1200px] items-center justify-between gap-4 px-5 sm:px-8">
-          <button
-            type="button"
-            onClick={() => navigate({ view: "landing" })}
-            className="flex cursor-pointer items-center gap-3 text-left"
-          >
-            <img
-              src="/icon.svg"
-              alt="Gulp"
-              className="squircle-icon h-10 w-10 shrink-0"
-            />
-            <span className="heading-editorial text-[24px] leading-none">Gulp</span>
-            <span className="hidden rounded-full border border-[rgba(22,24,29,0.06)] bg-[#EFEFF2] px-2.5 py-1 text-[12px] font-medium text-[#3A3F4B] sm:inline-flex">
-              Local-first
-            </span>
-          </button>
+      <input
+        ref={fileInputRef}
+        type="file"
+        multiple
+        accept="image/png,image/jpeg,image/webp"
+        className="hidden"
+        onChange={(e) => handleBrowserFiles(e.target.files)}
+      />
+      <input
+        ref={folderFallbackRef}
+        type="file"
+        multiple
+        {...({ webkitdirectory: "" } as Record<string, string>)}
+        className="hidden"
+        onChange={(e) => handleBrowserFiles(e.target.files)}
+      />
 
-          <div className="flex flex-wrap items-center gap-2">
-            {route.view === "landing" && (
-              <button
-                type="button"
-                onClick={() => navigate({ view: "app", tab: "safe" })}
-                className="btn-pill-secondary"
-              >
-                Open workspace
-              </button>
-            )}
-            {supportsDirectoryPicker && (
-              <button
-                type="button"
-                onClick={handlePickDesktopFolder}
-                className="btn-pill-primary"
-              >
-                Pick folder
-              </button>
-            )}
-            <button
-              type="button"
-              onClick={() => fileInputRef.current?.click()}
-              className={supportsDirectoryPicker ? "btn-pill-secondary" : "btn-pill-primary"}
-            >
-              Import screenshots
-            </button>
-            {!supportsDirectoryPicker && (
-              <button
-                type="button"
-                onClick={() => folderFallbackRef.current?.click()}
-                className="btn-pill-secondary hidden sm:inline-flex"
-              >
-                Import folder
-              </button>
-            )}
-          </div>
-
-          <input
-            ref={fileInputRef}
-            type="file"
-            multiple
-            accept="image/png,image/jpeg,image/webp"
-            className="hidden"
-            onChange={(e) => handleBrowserFiles(e.target.files)}
-          />
-          <input
-            ref={folderFallbackRef}
-            type="file"
-            multiple
-            {...({ webkitdirectory: "" } as Record<string, string>)}
-            className="hidden"
-            onChange={(e) => handleBrowserFiles(e.target.files)}
-          />
-        </div>
-      </header>
-
-      <main className="mx-auto max-w-[1200px] space-y-6 px-5 pt-6 pb-20 sm:px-8">
-        {needsReconnectDirIds.length > 0 && (
-          <div className="flex flex-wrap items-center justify-between gap-3 rounded-[20px] border border-amber-200 bg-amber-50/80 px-5 py-3.5 text-sm text-amber-900">
-            <span>Folder write access needs re-approval after reload before trashing or restoring.</span>
-            <button
-              type="button"
-              onClick={handleReconnectFolders}
-              className="rounded-full bg-amber-500 px-4 py-1.5 text-xs font-medium text-white transition hover:bg-amber-600"
-            >
-              Reconnect folder
-            </button>
-          </div>
-        )}
-
-        {progress.phase !== "idle" && (
-          <div className="rounded-[20px] border border-[rgba(64,150,247,0.22)] bg-[rgba(64,150,247,0.06)] px-5 py-3.5 text-sm text-[#1F74D8]">
-            <div className="flex items-center justify-between gap-3">
-              <span className="font-medium">
-                {progress.phase === "scanning" && "Scanning folder..."}
-                {progress.phase === "hashing" &&
-                  `Pass 1 (hashes & duplicates): ${progress.completed}/${progress.total} ${progress.currentName ?? ""}`}
-                {progress.phase === "ocr" &&
-                  `Pass 2 (local OCR): ${progress.completed + 1}/${progress.total} ${progress.currentName ?? ""}`}
-              </span>
-              {progress.total > 0 && (
-                <span className="font-mono-tabular text-xs text-[#1F74D8]">
-                  {Math.min(100, Math.round(((progress.completed + (progress.phase === "ocr" ? 1 : 0)) / progress.total) * 100))}%
-                </span>
-              )}
-            </div>
-          </div>
-        )}
-
-        {statusNotice && (
-          <div className="flex items-center justify-between gap-3 rounded-[20px] border border-[rgba(22,24,29,0.08)] bg-[#F8F9FB] px-5 py-3 text-sm text-[#16181D]">
-            <span>{statusNotice}</span>
-            <button
-              type="button"
-              onClick={() => setStatusNotice(null)}
-              className="rounded-full px-3 py-1 text-xs font-medium text-[#5B616E] hover:bg-white hover:text-[#16181D]"
-            >
-              Dismiss
-            </button>
-          </div>
-        )}
-
-        {failedCount > 0 && (
-          <div className="flex items-center justify-between gap-3 rounded-[20px] border border-rose-200 bg-rose-50/80 px-5 py-3 text-sm text-rose-800">
-            <span>{failedCount} image(s) timed out or failed OCR.</span>
-            <button
-              type="button"
-              onClick={() => pipeline.retryFailedItems()}
-              className="rounded-full bg-rose-600 px-3.5 py-1.5 text-xs font-medium text-white hover:bg-rose-700"
-            >
-              Retry failed
-            </button>
-          </div>
-        )}
-
-        {route.view === "app" && (
-          <>
-            <StorageBanner
-              summary={storageSummary}
-              onCopyChecklist={() => handleExport("copy-list")}
-              copiedToast={copiedToast}
-            />
-
-            <OnboardingGate
-              batch={calibrationBatch}
-              state={onboarding}
-              stats={calibrationStats}
-              onDecide={handleOnboardingDecision}
-              onComplete={handleCompleteOnboarding}
-            />
-          </>
-        )}
-
-        {route.view === "landing" ? (
-          <LandingPage
-            supportsDirectoryPicker={supportsDirectoryPicker}
-            dragActive={dragActive}
-            indexedCount={projections.length}
-            onOpenApp={() => navigate({ view: "app", tab: "safe" })}
-            onPickFolder={handlePickDesktopFolder}
-            onImportFiles={() => fileInputRef.current?.click()}
-          />
-        ) : projections.length === 0 ? (
-          <div
-            className={`rounded-[28px] border border-dashed bg-[#F8F9FB] p-12 text-center transition-colors ${
-              dragActive ? "border-[#4096F7] bg-[rgba(64,150,247,0.06)]" : "border-[rgba(22,24,29,0.12)]"
-            }`}
-          >
-            <h1 className="heading-editorial text-[32px] text-[#16181D]">
-              Add screenshots to start triaging
-            </h1>
-            <p className="mx-auto mt-2 max-w-[46ch] text-[15px] leading-[1.6] text-[#5B616E]">
-              Drop PNG, JPG, or WebP screenshots anywhere on this page, or choose a folder.
-            </p>
-            <div className="mt-6 flex flex-wrap justify-center gap-3">
-              {supportsDirectoryPicker && (
+      {route.view === "landing" ? (
+        <LandingPage
+          supportsDirectoryPicker={supportsDirectoryPicker}
+          dragActive={dragActive}
+          indexedCount={projections.length}
+          onOpenApp={() => navigate({ view: "app", tab: "canvas" })}
+          onPickFolder={handlePickDesktopFolder}
+          onImportFiles={() => fileInputRef.current?.click()}
+        />
+      ) : (
+        <div className="gulp-canvas-bg min-h-screen">
+          <div className="mx-auto flex min-h-screen w-full max-w-[1280px] flex-col px-5 pt-5 pb-10 sm:px-10 sm:pt-7">
+            <header className="grid grid-cols-1 items-center gap-4 md:grid-cols-[1fr_auto_1fr]">
+              <div className="flex items-center justify-between gap-3">
                 <button
                   type="button"
-                  onClick={handlePickDesktopFolder}
-                  className="btn-pill-primary"
+                  onClick={() => navigate({ view: "landing" })}
+                  className="cursor-pointer border-0 bg-transparent p-0 text-left"
                 >
-                  Pick screenshots folder
+                  <GulpLogo />
                 </button>
-              )}
-              <button
-                type="button"
-                onClick={() => fileInputRef.current?.click()}
-                className={supportsDirectoryPicker ? "btn-pill-secondary" : "btn-pill-primary"}
-              >
-                Import screenshots
-              </button>
-            </div>
-          </div>
-        ) : (
-          <div className="space-y-6">
-            <div className="flex flex-wrap items-center justify-between gap-4">
-              <nav
-                aria-label="Screenshot piles"
-                className="inline-flex flex-wrap items-center gap-1 rounded-full border border-[rgba(22,24,29,0.06)] bg-[#F4F5F7] p-1.5"
-              >
-                {(
-                  [
-                    { id: "safe", label: "Safe to delete", count: safeItems.length },
-                    { id: "review", label: "Review", count: reviewItems.length },
-                    { id: "keep", label: "Keep", count: keepItems.length },
-                    { id: "trash", label: "Trash 30d", count: trashedItems.length },
-                  ] as const
-                ).map((tab) => {
-                  const isActive = activeTab === tab.id;
-                  return (
-                    <button
-                      key={tab.id}
-                      type="button"
-                      onClick={() => navigate({ view: "app", tab: tab.id })}
-                      className={`inline-flex items-center gap-2 rounded-full px-4 py-2 text-[14px] font-medium transition-all duration-200 ${
-                        isActive
-                          ? "bg-white text-[#16181D] shadow-[var(--shadow-xs)]"
-                          : "text-[#5B616E] hover:text-[#16181D]"
-                      }`}
-                    >
-                      <span>{tab.label}</span>
-                      <span
-                        className={`font-mono-tabular rounded-full px-2 py-0.5 text-[11px] ${
-                          isActive
-                            ? "bg-[rgba(64,150,247,0.12)] text-[#1F74D8]"
-                            : "bg-white/70 text-[#8A909E]"
-                        }`}
-                      >
-                        {tab.count}
-                      </span>
-                    </button>
-                  );
-                })}
+
+                <div className="flex items-center gap-2 md:hidden">
+                  <button
+                    type="button"
+                    onClick={
+                      supportsDirectoryPicker
+                        ? handlePickDesktopFolder
+                        : () => fileInputRef.current?.click()
+                    }
+                    className="gulp-btn gulp-btn-sm bg-white/80"
+                  >
+                    + Add
+                  </button>
+                </div>
+              </div>
+
+              <nav aria-label="Workspace mode" className="gulp-tabs w-full justify-center md:w-auto">
+                <button
+                  type="button"
+                  onClick={() => navigate({ view: "app", tab: "safe" })}
+                  className={`gulp-tab flex-1 md:flex-initial ${isCardsMode ? "gulp-tab-on" : ""}`}
+                >
+                  <svg
+                    viewBox="0 0 24 24"
+                    className="h-[18px] w-[18px] fill-none stroke-current"
+                    strokeWidth="1.8"
+                    strokeLinecap="round"
+                    strokeLinejoin="round"
+                    aria-hidden="true"
+                  >
+                    <rect x="4" y="5" width="16" height="12" rx="2" />
+                    <path d="M8 21h8" />
+                  </svg>
+                  <span>Cards</span>
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => navigate({ view: "app", tab: "canvas" })}
+                  className={`gulp-tab flex-1 md:flex-initial ${
+                    activeTab === "canvas" ? "gulp-tab-on" : ""
+                  }`}
+                >
+                  <svg
+                    viewBox="0 0 24 24"
+                    className="h-[18px] w-[18px] fill-none stroke-current"
+                    strokeWidth="1.8"
+                    strokeLinecap="round"
+                    strokeLinejoin="round"
+                    aria-hidden="true"
+                  >
+                    <rect x="3" y="3" width="14" height="14" rx="2" />
+                    <path d="M13 13l7 3-3 1-1 3z" />
+                  </svg>
+                  <span>Canvas</span>
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => navigate({ view: "app", tab: "trash" })}
+                  className={`gulp-tab flex-1 md:flex-initial ${
+                    activeTab === "trash" ? "gulp-tab-on" : ""
+                  }`}
+                >
+                  <svg
+                    viewBox="0 0 24 24"
+                    className="h-[18px] w-[18px] fill-none stroke-current"
+                    strokeWidth="1.8"
+                    strokeLinecap="round"
+                    strokeLinejoin="round"
+                    aria-hidden="true"
+                  >
+                    <path d="M5 7h14M9 7V5h6v2M7 7l1 13h8l1-13" />
+                  </svg>
+                  <span>Trash{trashedItems.length > 0 ? ` (${trashedItems.length})` : ""}</span>
+                </button>
               </nav>
 
-              <button
-                type="button"
-                disabled={progress.phase !== "idle"}
-                onClick={() => pipeline.reanalyzeAll()}
-                className="btn-pill-secondary disabled:opacity-40"
-              >
-                {progress.phase === "ocr" ? "Scanning..." : "Re-scan text"}
-              </button>
-            </div>
+              <div className="hidden items-center justify-end gap-2 md:flex">
+                {calibrationStats.answered > 0 && (
+                  <span className="gulp-chip gulp-chip-neutral">
+                    You agreed with {calibrationStats.agreed} of {calibrationStats.answered} verdicts
+                  </span>
+                )}
+                {supportsDirectoryPicker ? (
+                  <button
+                    type="button"
+                    onClick={handlePickDesktopFolder}
+                    className="gulp-btn gulp-btn-sm bg-white/80"
+                  >
+                    Pick folder
+                  </button>
+                ) : (
+                  <button
+                    type="button"
+                    onClick={() => fileInputRef.current?.click()}
+                    className="gulp-btn gulp-btn-sm bg-white/80"
+                  >
+                    + Add
+                  </button>
+                )}
+              </div>
+            </header>
 
-            {activeTab === "trash" ? (
-              <TrashView
-                items={trashedItems}
-                onUndo={handleUndoTrash}
-                onEmptyTrash={handleEmptyTrash}
-                onExportMarkdown={() => handleExport("md")}
-                onExportJson={() => handleExport("json")}
-              />
-            ) : (
-              <PileView
-                tier={activeTab}
-                items={
-                  activeTab === "safe"
-                    ? safeItems
-                    : activeTab === "review"
-                      ? reviewItems
-                      : keepItems
-                }
-                storage={storage}
-                bulkUnlocked={onboarding.completed || calibrationBatch.length === 0}
-                onMoveToTrash={handleMoveToTrash}
-                onKeep={handleKeepItem}
-                onWronglyMarkedSafe={handleWronglyMarkedSafe}
-              />
-            )}
-          </div>
-        )}
-      </main>
+            <main className="mt-6 flex-1 space-y-5">
+              {needsReconnectDirIds.length > 0 && (
+                <div className="gulp-fr flex-row flex-wrap items-center justify-between gap-3 border-2 border-[var(--amber)] bg-[var(--tint-review)] px-5 py-3.5 text-sm">
+                  <span className="font-medium">
+                    Folder write access needs re-approval after reload before trashing or restoring.
+                  </span>
+                  <button
+                    type="button"
+                    onClick={handleReconnectFolders}
+                    className="gulp-btn gulp-btn-primary gulp-btn-sm"
+                  >
+                    Reconnect folder
+                  </button>
+                </div>
+              )}
 
-      <footer className="border-t border-[rgba(22,24,29,0.07)] bg-white">
-        <div className="mx-auto flex max-w-[1200px] flex-wrap items-center justify-between gap-4 px-5 py-8 text-[13px] text-[#8A909E] sm:px-8">
-          <div className="flex items-center gap-2.5">
-            <span className="heading-editorial text-[18px] text-[#16181D]">Gulp</span>
-            <span>Zero network calls for your screenshots.</span>
+              {statusNotice && (
+                <div className="gulp-fr flex-row items-center justify-between gap-3 px-5 py-3 text-sm">
+                  <span>{statusNotice}</span>
+                  <button
+                    type="button"
+                    onClick={() => setStatusNotice(null)}
+                    className="gulp-btn gulp-btn-sm"
+                  >
+                    Dismiss
+                  </button>
+                </div>
+              )}
+
+              {failedCount > 0 && (
+                <div className="gulp-fr flex-row items-center justify-between gap-3 bg-[var(--tint-review)] px-5 py-3 text-sm">
+                  <span className="font-medium">{failedCount} image(s) timed out or failed OCR.</span>
+                  <button
+                    type="button"
+                    onClick={() => pipeline.retryFailedItems()}
+                    className="gulp-btn gulp-btn-primary gulp-btn-sm"
+                  >
+                    Retry failed
+                  </button>
+                </div>
+              )}
+
+              {progress.phase !== "idle" ? (
+                <ScanningView progress={progress} projections={projections} />
+              ) : projections.length === 0 ? (
+                <ImportView
+                  supportsDirectoryPicker={supportsDirectoryPicker}
+                  dragActive={dragActive}
+                  indexedCount={0}
+                  onOpenApp={() => navigate({ view: "app", tab: "canvas" })}
+                  onPickFolder={handlePickDesktopFolder}
+                  onImportFiles={() => fileInputRef.current?.click()}
+                />
+              ) : (
+                <div className="space-y-5">
+                  {activeTab !== "trash" && (
+                    <>
+                      <StorageBanner
+                        summary={storageSummary}
+                        onCopyChecklist={() => handleExport("copy-list")}
+                        copiedToast={copiedToast}
+                      />
+
+                      <OnboardingGate
+                        batch={calibrationBatch}
+                        state={onboarding}
+                        stats={calibrationStats}
+                        onDecide={handleOnboardingDecision}
+                        onComplete={handleCompleteOnboarding}
+                      />
+                    </>
+                  )}
+
+                  {activeTab === "canvas" ? (
+                    <CanvasView
+                      safeItems={safeItems}
+                      reviewItems={reviewItems}
+                      keepItems={keepItems}
+                      storage={storage}
+                      bulkUnlocked={onboarding.completed || calibrationBatch.length === 0}
+                      onMoveToTrash={handleMoveToTrash}
+                      onSetTier={handleSetTier}
+                      onWronglyMarkedSafe={handleWronglyMarkedSafe}
+                      onOpenPileCards={(tier) => navigate({ view: "app", tab: tier })}
+                    />
+                  ) : activeTab === "trash" ? (
+                    <TrashView
+                      items={trashedItems}
+                      summary={storageSummary}
+                      copiedToast={copiedToast}
+                      onUndo={handleUndoTrash}
+                      onEmptyTrash={handleEmptyTrash}
+                      onCopyChecklist={() => handleExport("copy-list")}
+                      onExportMarkdown={() => handleExport("md")}
+                      onExportJson={() => handleExport("json")}
+                    />
+                  ) : (
+                    <div className="space-y-5">
+                      <div className="flex flex-wrap items-center justify-between gap-3">
+                        <div className="flex flex-wrap items-center gap-2">
+                          {(
+                            [
+                              {
+                                id: "safe",
+                                label: "Safe to delete",
+                                count: safeItems.length,
+                                chip: "gulp-chip-safe",
+                              },
+                              {
+                                id: "review",
+                                label: "Review",
+                                count: reviewItems.length,
+                                chip: "gulp-chip-review",
+                              },
+                              {
+                                id: "keep",
+                                label: "Keep",
+                                count: keepItems.length,
+                                chip: "gulp-chip-keep",
+                              },
+                            ] as const
+                          ).map((pile) => {
+                            const selected = activeTab === pile.id;
+                            return (
+                              <button
+                                key={pile.id}
+                                type="button"
+                                onClick={() => navigate({ view: "app", tab: pile.id })}
+                                className={`gulp-chip cursor-pointer transition ${
+                                  selected
+                                    ? `${pile.chip} gulp-ring`
+                                    : "bg-white/80 text-[var(--soft)] hover:bg-white hover:text-[var(--ink)]"
+                                }`}
+                              >
+                                {pile.label}: {pile.count}
+                              </button>
+                            );
+                          })}
+                        </div>
+
+                        <div className="flex flex-wrap items-center gap-2">
+                          {!supportsDirectoryPicker && (
+                            <button
+                              type="button"
+                              onClick={() => folderFallbackRef.current?.click()}
+                              className="gulp-btn gulp-btn-sm bg-white/80"
+                            >
+                              Import folder
+                            </button>
+                          )}
+                          <button
+                            type="button"
+                            onClick={() => pipeline.reanalyzeAll()}
+                            className="gulp-btn gulp-btn-sm bg-white/80"
+                          >
+                            Re-scan text
+                          </button>
+                        </div>
+                      </div>
+
+                      <PileView
+                        tier={activeTab}
+                        items={
+                          activeTab === "safe"
+                            ? safeItems
+                            : activeTab === "review"
+                              ? reviewItems
+                              : keepItems
+                        }
+                        storage={storage}
+                        bulkUnlocked={onboarding.completed || calibrationBatch.length === 0}
+                        onMoveToTrash={handleMoveToTrash}
+                        onKeep={(id) => handleSetTier(id, "keep")}
+                        onWronglyMarkedSafe={handleWronglyMarkedSafe}
+                      />
+                    </div>
+                  )}
+                </div>
+              )}
+            </main>
           </div>
-          <span>Local .gulp-trash recovery keeps confirmed files for 30 days.</span>
         </div>
-      </footer>
+      )}
     </div>
   );
 }

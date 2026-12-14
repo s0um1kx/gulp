@@ -1,44 +1,69 @@
 import { useState } from "react";
-import { daysRemainingInTrash } from "../../app/trash-service.ts";
+import { daysRemainingInTrash, type StorageSummary } from "../../app/trash-service.ts";
 import type { ItemProjection } from "../../platform/ports.ts";
 
 interface TrashViewProps {
   items: ItemProjection[];
+  summary: StorageSummary;
+  copiedToast: boolean;
   onUndo: (ids: string[]) => void;
   onEmptyTrash: (ids: string[]) => void;
+  onCopyChecklist: () => void;
   onExportMarkdown: () => void;
   onExportJson: () => void;
 }
 
 export function TrashView({
   items,
+  summary,
+  copiedToast,
   onUndo,
   onEmptyTrash,
+  onCopyChecklist,
   onExportMarkdown,
   onExportJson,
 }: TrashViewProps) {
   const [confirmEmpty, setConfirmEmpty] = useState(false);
   const now = Date.now();
+  const copyModeCount = items.filter((i) => i.sourceMode === "file_import").length;
 
   return (
-    <div className="space-y-4">
-      <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-slate-800 bg-slate-900/60 px-4 py-3">
-        <div className="text-sm text-slate-300">
-          {items.length} item{items.length === 1 ? "" : "s"} in 30-day recovery trash.
+    <div className="mx-auto flex w-full max-w-[540px] flex-col gap-4">
+      {summary.bytesReadyToFreeInGallery > 0 && (
+        <div className="gulp-fr gap-2.5 p-[18px]">
+          <h2 className="font-display m-0 text-[22px] leading-[1.1] font-extrabold tracking-[-0.04em]">
+            {copyModeCount} screenshot{copyModeCount === 1 ? " is" : "s are"} ready to delete from
+            your device
+          </h2>
+          <p className="m-0 text-[15px] text-[var(--soft)]">
+            Browsers can&apos;t delete from your gallery. Copy the list, then clear them in Google
+            or Apple Photos.
+          </p>
+          <button
+            type="button"
+            onClick={onCopyChecklist}
+            className="gulp-btn gulp-btn-primary mt-1 min-h-[52px]"
+          >
+            {copiedToast ? "Copied filenames and dates" : "Copy filenames and dates"}
+          </button>
         </div>
+      )}
+
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <span className="gulp-chip gulp-chip-neutral">In Gulp trash</span>
 
         <div className="flex flex-wrap items-center gap-2">
           <button
             type="button"
             onClick={onExportMarkdown}
-            className="rounded-lg border border-slate-700 px-3 py-1.5 text-xs font-medium text-slate-200 hover:bg-slate-800"
+            className="gulp-btn gulp-btn-sm bg-white/80"
           >
             Export Markdown
           </button>
           <button
             type="button"
             onClick={onExportJson}
-            className="rounded-lg border border-slate-700 px-3 py-1.5 text-xs font-medium text-slate-200 hover:bg-slate-800"
+            className="gulp-btn gulp-btn-sm bg-white/80"
           >
             Export JSON log
           </button>
@@ -47,9 +72,9 @@ export function TrashView({
             <button
               type="button"
               onClick={() => setConfirmEmpty(true)}
-              className="rounded-lg border border-rose-500/40 bg-rose-500/10 px-3 py-1.5 text-xs font-medium text-rose-200 hover:bg-rose-500/20"
+              className="gulp-btn gulp-btn-sm bg-white/80"
             >
-              Empty trash now
+              Empty trash
             </button>
           )}
 
@@ -61,14 +86,14 @@ export function TrashView({
                   onEmptyTrash(items.map((i) => i.id));
                   setConfirmEmpty(false);
                 }}
-                className="rounded-lg bg-rose-600 px-3 py-1.5 text-xs font-semibold text-white hover:bg-rose-500"
+                className="gulp-btn gulp-btn-primary gulp-btn-sm"
               >
                 Confirm permanent delete
               </button>
               <button
                 type="button"
                 onClick={() => setConfirmEmpty(false)}
-                className="rounded-lg border border-slate-700 px-2.5 py-1.5 text-xs text-slate-300"
+                className="gulp-btn gulp-btn-sm bg-white/80"
               >
                 Cancel
               </button>
@@ -78,30 +103,30 @@ export function TrashView({
       </div>
 
       {items.length === 0 ? (
-        <div className="rounded-2xl border border-dashed border-slate-800 p-10 text-center text-sm text-slate-400">
+        <div className="gulp-fr items-center border-2 border-dashed border-[rgba(16,41,28,0.2)] p-12 text-center text-[15px] text-[var(--soft)] shadow-none">
           Trash is empty.
         </div>
       ) : (
-        <div className="grid gap-2.5">
-          {items.map((item) => {
+        <div className="gulp-fr px-4 py-1">
+          {items.map((item, index) => {
             const daysLeft = daysRemainingInTrash(item, now);
             return (
               <div
                 key={item.id}
-                className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-slate-800 bg-slate-900/70 px-4 py-3 text-sm"
+                className={`gulp-row ${index === 0 ? "border-t-0" : ""}`}
               >
                 <div className="min-w-0 flex-1">
-                  <div className="truncate font-medium text-slate-200">
+                  <b className="block truncate text-[16px] font-semibold text-[var(--ink)]">
                     {item.originalFilename ?? item.id}
-                  </div>
-                  <div className="mt-0.5 text-xs text-slate-400">
-                    {daysLeft} day{daysLeft === 1 ? "" : "s"} left to recover · {item.reasonLine}
-                  </div>
+                  </b>
+                  <p className="m-0 text-[14px] text-[var(--soft)]">
+                    {daysLeft} day{daysLeft === 1 ? "" : "s"} left to recover
+                  </p>
                 </div>
                 <button
                   type="button"
                   onClick={() => onUndo([item.id])}
-                  className="rounded-lg border border-emerald-500/40 bg-emerald-500/10 px-3 py-1.5 text-xs font-medium text-emerald-200 hover:bg-emerald-500/20"
+                  className="gulp-btn shrink-0"
                 >
                   Undo
                 </button>

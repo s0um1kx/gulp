@@ -15,6 +15,12 @@ const TIER_LABEL: Record<ItemProjection["verdictTier"], string> = {
   keep: "Keep",
 };
 
+const TIER_CHIP: Record<ItemProjection["verdictTier"], string> = {
+  safe: "gulp-chip-safe",
+  review: "gulp-chip-review",
+  keep: "gulp-chip-keep",
+};
+
 export function OnboardingGate({
   batch,
   state,
@@ -25,57 +31,59 @@ export function OnboardingGate({
   if (state.completed || batch.length === 0) return null;
 
   return (
-    <section className="rounded-2xl border border-sky-500/30 bg-slate-900/90 p-5">
-      <div className="flex flex-wrap items-center justify-between gap-3">
+    <section className="gulp-fr p-5 sm:p-6">
+      <div className="flex flex-wrap items-center justify-between gap-4">
         <div>
-          <h2 className="text-base font-semibold text-slate-100">
-            Quick trust check ({stats.answered}/{stats.total} reviewed)
-          </h2>
-          <p className="mt-1 text-sm text-slate-400">
-            Confirm {stats.total} sample verdicts before unlocking bulk trash moves. You agreed with{" "}
-            {stats.agreed} of {stats.answered} so far.
+          <div className="flex flex-wrap items-center gap-2.5">
+            <h2 className="font-display m-0 text-[22px] font-extrabold tracking-[-0.04em]">
+              Quick gut check
+            </h2>
+            <span className="gulp-chip gulp-chip-neutral font-mono-tabular text-[13px]">
+              {stats.answered}/{stats.total} reviewed
+            </span>
+          </div>
+          <p className="mt-1.5 text-[14px] text-[var(--soft)]">
+            Confirm {stats.total} sample verdicts before unlocking bulk cleanup. You agreed with{" "}
+            <span className="font-mono-tabular font-semibold text-[var(--ink)]">
+              {stats.agreed} of {stats.answered}
+            </span>{" "}
+            so far.
           </p>
         </div>
 
         {stats.readyToUnlock && (
-          <button
-            type="button"
-            onClick={onComplete}
-            className="rounded-lg bg-emerald-500 px-4 py-2 text-sm font-semibold text-slate-950 hover:bg-emerald-400"
-          >
+          <button type="button" onClick={onComplete} className="gulp-btn gulp-btn-lily">
             Unlock bulk cleanup ({stats.agreed}/{stats.total} agreed)
           </button>
         )}
       </div>
 
-      <div className="mt-4 grid gap-2.5">
-        {batch.map((item) => {
+      <div className="mt-2 flex flex-col">
+        {batch.map((item, idx) => {
           const decision = state.decisions[item.id];
           return (
             <div
               key={item.id}
-              className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-slate-800 bg-slate-950/60 px-3.5 py-2.5 text-sm"
+              className={`gulp-row flex-wrap ${idx === 0 ? "border-t-0" : ""}`}
             >
               <div className="min-w-0 flex-1">
-                <div className="flex items-center gap-2">
-                  <span className="rounded bg-slate-800 px-2 py-0.5 text-xs font-medium text-slate-200">
+                <div className="flex flex-wrap items-center gap-2">
+                  <span className={`gulp-chip text-[12.5px] ${TIER_CHIP[item.verdictTier]}`}>
                     {TIER_LABEL[item.verdictTier]}
                   </span>
-                  <span className="truncate font-medium text-slate-200">
+                  <span className="truncate font-semibold text-[var(--ink)]">
                     {item.originalFilename ?? item.id}
                   </span>
                 </div>
-                <p className="mt-1 truncate text-xs text-slate-400">{item.reasonLine}</p>
+                <p className="mt-1 truncate text-[13px] text-[var(--soft)]">{item.reasonLine}</p>
               </div>
 
               <div className="flex items-center gap-2">
                 <button
                   type="button"
                   onClick={() => onDecide(item.id, "agree")}
-                  className={`rounded-lg px-3 py-1 text-xs font-medium ${
-                    decision === "agree"
-                      ? "bg-emerald-500 text-slate-950"
-                      : "border border-slate-700 text-slate-300 hover:bg-slate-800"
+                  className={`gulp-btn gulp-btn-sm ${
+                    decision === "agree" ? "gulp-btn-primary" : ""
                   }`}
                 >
                   Agree
@@ -83,10 +91,10 @@ export function OnboardingGate({
                 <button
                   type="button"
                   onClick={() => onDecide(item.id, "disagree")}
-                  className={`rounded-lg px-3 py-1 text-xs font-medium ${
+                  className={`gulp-btn gulp-btn-sm ${
                     decision === "disagree"
-                      ? "bg-rose-500 text-white"
-                      : "border border-slate-700 text-slate-300 hover:bg-slate-800"
+                      ? "border-[var(--amber)] bg-[var(--amber)] text-[var(--ink)]"
+                      : ""
                   }`}
                 >
                   Disagree

@@ -18,17 +18,22 @@ export function StorageBanner({ summary, onCopyChecklist, copiedToast }: Storage
   }
 
   return (
-    <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-slate-800 bg-slate-900/70 px-4 py-3 text-sm">
-      <div className="flex flex-wrap items-center gap-4">
+    <div className="gulp-fr flex-row flex-wrap items-center justify-between gap-3 px-4 py-3 text-sm">
+      <div className="flex flex-wrap items-center gap-2">
         {summary.bytesReclaimedOnDisk > 0 && (
-          <span className="text-emerald-300">
-            Reclaimed {formatBytes(summary.bytesReclaimedOnDisk)} on disk (.gulp-trash/)
+          <span className="gulp-chip gulp-chip-safe">
+            <span className="font-mono-tabular">
+              {formatBytes(summary.bytesReclaimedOnDisk)}
+            </span>
+            <span>reclaimed on disk (.gulp-trash/)</span>
           </span>
         )}
         {summary.bytesReadyToFreeInGallery > 0 && (
-          <span className="text-amber-300">
-            {formatBytes(summary.bytesReadyToFreeInGallery)} ready to delete in your device gallery
-            (browser copy mode)
+          <span className="gulp-chip gulp-chip-review">
+            <span className="font-mono-tabular">
+              {formatBytes(summary.bytesReadyToFreeInGallery)}
+            </span>
+            <span>ready to delete from your device (copy mode)</span>
           </span>
         )}
       </div>
@@ -37,9 +42,9 @@ export function StorageBanner({ summary, onCopyChecklist, copiedToast }: Storage
         <button
           type="button"
           onClick={onCopyChecklist}
-          className="rounded-lg border border-amber-500/40 bg-amber-500/10 px-3 py-1.5 text-xs font-medium text-amber-200 hover:bg-amber-500/20"
+          className="gulp-btn gulp-btn-sm"
         >
-          {copiedToast ? "Copied filenames" : "Copy gallery cleanup list"}
+          {copiedToast ? "Copied filenames" : "Copy filenames and dates"}
         </button>
       )}
     </div>
