@@ -1,0 +1,122 @@
+export type VerdictTier = "safe" | "review" | "keep";
+
+export type VerdictRuleCategory =
+  | "expired_otp"
+  | "expired_event_or_ticket"
+  | "expired_promo"
+  | "duplicate"
+  | "url_review"
+  | "guardrail_chat"
+  | "guardrail_visual_or_face"
+  | "guardrail_sensitive_doc"
+  | "low_confidence_keep";
+
+export type ItemState =
+  | "queued"
+  | "ocr_done"
+  | "triaged"
+  | "trashed"
+  | "restored"
+  | "purged"
+  | "missing_on_disk"
+  | "failed";
+
+export interface ExtractedDateSignal {
+  raw: string;
+  iso: string;
+  isPast: boolean;
+  rule: string;
+}
+
+export interface ExtractedCodeSignal {
+  raw: string;
+  kind: "otp" | "coupon" | "tracking" | "other";
+  rule: string;
+}
+
+export interface ExtractedUrlSignal {
+  raw: string;
+  domain: string;
+  rule: string;
+}
+
+export interface ExtractedAmountSignal {
+  raw: string;
+  currency?: string;
+  rule: string;
+}
+
+export interface ExtractedSignals {
+  dates: ExtractedDateSignal[];
+  codes: ExtractedCodeSignal[];
+  urls: ExtractedUrlSignal[];
+  amounts: ExtractedAmountSignal[];
+}
+
+export interface DuplicateReference {
+  survivorId: string;
+  survivorFilename: string;
+  matchKind: "exact" | "near";
+}
+
+export interface ScreenshotItem {
+  id: string;
+  schemaVersion: 1;
+  sha256: string;
+  dhash: string | null;
+  originalFilename: string | null;
+  relativePath: string | null;
+  directoryId: string | null;
+  sourceMode: "directory_handle" | "file_import";
+  byteSize: number;
+  width: number;
+  height: number;
+  capturedAt: number;
+  createdAt: number;
+  state: ItemState;
+  errorMessage?: string;
+  retryCount: number;
+
+  ocrEngine: string;
+  ocrText: string;
+  ocrMeanConf: number;
+  ocrMinCodeConf: number;
+  ocrDurationMs: number;
+
+  signals: ExtractedSignals;
+  verdictTier: VerdictTier;
+  verdictCategory: VerdictRuleCategory;
+  reasonLine: string;
+  ruleEvidence: string[];
+
+  trashedAt: number | null;
+  trashedFilename: string | null;
+  purgeAfterAt: number | null;
+  userFeedback: "confirmed_safe" | "wrongly_marked_safe" | "kept" | null;
+  thumbnailWebp: Blob | null;
+}
+
+export interface CoreEvalInput {
+  id: string;
+  ocrText: string;
+  ocrMeanConf: number;
+  ocrMinCodeConf: number;
+  width: number;
+  height: number;
+  capturedAt: number;
+  duplicateOf?: DuplicateReference;
+  /** Optional threshold override for evaluation curve sweeps (default 55). */
+  minMeanConf?: number;
+}
+
+export interface CoreEvalResult {
+  signals: ExtractedSignals;
+  verdictTier: VerdictTier;
+  verdictCategory: VerdictRuleCategory;
+  reasonLine: string;
+  ruleEvidence: string[];
+}
+
+export const THIRTY_DAYS_MS = 30 * 24 * 60 * 60 * 1000;
+export const FORTY_EIGHT_HOURS_MS = 48 * 60 * 60 * 1000;
+export const TWENTY_FOUR_HOURS_MS = 24 * 60 * 60 * 1000;
