@@ -1,13 +1,17 @@
 import { useCallback, useEffect, useState } from "react";
 import type { VerdictTier } from "../core/types.ts";
 
-export type AppTab = VerdictTier | "trash";
+export type AppTab = VerdictTier | "canvas" | "trash";
 
 export type AppRoute =
   | { view: "landing" }
   | { view: "app"; tab: AppTab };
 
-const VALID_TABS = new Set<AppTab>(["safe", "review", "keep", "trash"]);
+const VALID_TABS = new Set<AppTab>(["canvas", "safe", "review", "keep", "trash"]);
+
+function isAppTab(value: string | undefined): value is AppTab {
+  return value !== undefined && VALID_TABS.has(value as AppTab);
+}
 
 export function parseRoute(pathname: string): AppRoute {
   const trimmed = pathname.replace(/\/+$/, "") || "/";
@@ -15,8 +19,8 @@ export function parseRoute(pathname: string): AppRoute {
 
   const segments = trimmed.split("/").filter(Boolean);
   if (segments[0] === "app") {
-    const maybeTab = segments[1] as AppTab | undefined;
-    const tab = maybeTab && VALID_TABS.has(maybeTab) ? maybeTab : "safe";
+    const maybeTab = segments[1];
+    const tab: AppTab = isAppTab(maybeTab) ? maybeTab : "safe";
     return { view: "app", tab };
   }
 
