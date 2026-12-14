@@ -1,9 +1,16 @@
 {
-  "name": "Gulp — Local Screenshot Triage",
-  "short_name": "Gulp",
-  "description": "Zero-backend, local-first screenshot triage with plain-English reasons and 30-day trash recovery.",
+  "name": "gulp — delete without the dread",
+  "short_name": "gulp",
+  "description": "Local-first screenshot triage that tells you what is safe to delete, shows its receipts, and lets you undo for 30 days.",
   "start_url": "/",
   "display": "standalone",
-  "background_color": "#020617",
-  "theme_color": "#0f172a"
+  "background_color": "#F7F8F6",
+  "theme_color": "#F7F8F6",
+  "icons": [
+    {
+      "src": "/icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml"
+    }
+  ]
 }
