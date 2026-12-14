@@ -61,6 +61,7 @@ function makeItem(overrides: Partial<ScreenshotItem> & { id: string }): Screensh
     retryCount: 0,
     ocrEngine: "test",
     ocrText: "",
+    ocrGist: "",
     ocrMeanConf: 90,
     ocrMinCodeConf: 90,
     ocrDurationMs: 10,

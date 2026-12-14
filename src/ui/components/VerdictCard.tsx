@@ -10,10 +10,10 @@ interface VerdictCardProps {
   onWronglyMarkedSafe: (id: string) => void;
 }
 
-const BADGE_STYLE: Record<ItemProjection["verdictTier"], string> = {
-  safe: "bg-emerald-500/15 text-emerald-300 border-emerald-500/30",
-  review: "bg-amber-500/15 text-amber-300 border-amber-500/30",
-  keep: "bg-slate-800 text-slate-300 border-slate-700",
+const DOT_COLOR: Record<ItemProjection["verdictTier"], string> = {
+  safe: "bg-[#4096F7]",
+  review: "bg-[#F59E0B]",
+  keep: "bg-[#8A909E]",
 };
 
 const BADGE_LABEL: Record<ItemProjection["verdictTier"], string> = {
@@ -57,56 +57,100 @@ export function VerdictCard({
   };
 
   return (
-    <article className="flex flex-col overflow-hidden rounded-xl border border-slate-800 bg-slate-900/80">
-      <div className="relative h-44 bg-slate-950">
+    <article className="card-editorial flex flex-col overflow-hidden">
+      <div className="relative h-48 bg-[#F4F5F7]">
         {thumbUrl ? (
           <img
             src={thumbUrl}
             alt={item.originalFilename ?? "Screenshot thumbnail"}
-            className="h-full w-full object-contain"
+            className="h-full w-full object-contain p-2"
           />
         ) : (
-          <div className="flex h-full items-center justify-center text-xs text-slate-500">
+          <div className="flex h-full items-center justify-center text-xs text-[#8A909E]">
             Loading preview...
           </div>
         )}
-        <span
-          className={`absolute top-2 left-2 rounded-full border px-2.5 py-0.5 text-xs font-medium backdrop-blur ${BADGE_STYLE[item.verdictTier]}`}
-        >
-          {BADGE_LABEL[item.verdictTier]}
+        <span className="floating-chip absolute top-3 left-3">
+          <span className={`h-2 w-2 rounded-full ${DOT_COLOR[item.verdictTier]}`} />
+          <span>{BADGE_LABEL[item.verdictTier]}</span>
         </span>
       </div>
 
-      <div className="flex flex-1 flex-col gap-2.5 p-3.5">
+      <div className="flex flex-1 flex-col gap-3 p-4">
         <div>
-          <div className="truncate text-xs font-medium text-slate-400">
+          <div className="font-mono-tabular truncate text-[12px] text-[#8A909E]">
             {item.originalFilename ?? item.id} · {(item.byteSize / 1024).toFixed(0)} KB
           </div>
-          <p className="mt-1 text-sm font-medium text-slate-100">{item.reasonLine}</p>
+          <p className="mt-1.5 text-[15px] leading-[1.45] font-medium text-[#16181D]">
+            {item.reasonLine}
+          </p>
+          <p className="mt-1.5 line-clamp-2 text-[12px] leading-[1.45] text-[#5B616E]">
+            {item.ocrGist || "No readable text detected"}
+          </p>
         </div>
+
+        {(item.signals.dates.length > 0 ||
+          item.signals.codes.length > 0 ||
+          item.signals.urls.length > 0 ||
+          item.signals.amounts.length > 0) && (
+          <div className="flex flex-wrap gap-1.5">
+            {item.signals.codes.slice(0, 2).map((c) => (
+              <span
+                key={`code-${c.raw}`}
+                className="font-mono-tabular rounded-full bg-[rgba(64,150,247,0.1)] px-2.5 py-0.5 text-[11px] font-medium text-[#1F74D8]"
+              >
+                {c.kind.toUpperCase()}: {c.raw}
+              </span>
+            ))}
+            {item.signals.dates.slice(0, 2).map((d) => (
+              <span
+                key={`date-${d.iso}`}
+                className="font-mono-tabular rounded-full bg-[#EFEFF2] px-2.5 py-0.5 text-[11px] font-medium text-[#3A3F4B]"
+              >
+                Date: {d.iso}
+              </span>
+            ))}
+            {item.signals.urls.slice(0, 2).map((u) => (
+              <span
+                key={`url-${u.domain}`}
+                className="font-mono-tabular rounded-full bg-[rgba(245,158,11,0.12)] px-2.5 py-0.5 text-[11px] font-medium text-[#92400E]"
+              >
+                Link: {u.domain}
+              </span>
+            ))}
+            {item.signals.amounts.slice(0, 2).map((a) => (
+              <span
+                key={`amt-${a.raw}`}
+                className="font-mono-tabular rounded-full bg-[#EFEFF2] px-2.5 py-0.5 text-[11px] font-medium text-[#3A3F4B]"
+              >
+                {a.raw}
+              </span>
+            ))}
+          </div>
+        )}
 
         <button
           type="button"
           onClick={handleToggleExpand}
-          className="self-start text-xs text-sky-400 hover:text-sky-300"
+          className="self-start text-xs font-medium text-[#4096F7] transition hover:text-[#1F74D8]"
         >
           {expanded ? "Hide rule evidence" : "Inspect rule & OCR text"}
         </button>
 
         {expanded && (
-          <div className="rounded-lg border border-slate-800 bg-slate-950 p-2.5 text-xs text-slate-300">
-            <div>Category: {item.verdictCategory}</div>
-            <div>
+          <div className="rounded-[14px] border border-[rgba(22,24,29,0.07)] bg-[#F8F9FB] p-3 text-xs text-[#5B616E]">
+            <div className="font-mono-tabular">Category: {item.verdictCategory}</div>
+            <div className="font-mono-tabular mt-0.5">
               OCR confidence: mean {Math.round(item.ocrMeanConf)}% · code{" "}
               {Math.round(item.ocrMinCodeConf)}%
             </div>
             {item.ruleEvidence.length > 0 && (
-              <div className="mt-1 text-slate-400">
+              <div className="mt-1.5 text-[#16181D]">
                 Evidence: {item.ruleEvidence.join(", ")}
               </div>
             )}
             {fullItem && (
-              <pre className="mt-2 max-h-32 overflow-y-auto whitespace-pre-wrap rounded bg-slate-900 p-2 text-[11px] text-slate-400">
+              <pre className="font-mono-tabular mt-2 max-h-32 overflow-y-auto whitespace-pre-wrap rounded-[10px] border border-[rgba(22,24,29,0.06)] bg-white p-2.5 text-[11px] leading-[1.5] text-[#5B616E]">
                 {fullItem.ocrText || "(No text extracted)"}
               </pre>
             )}
@@ -118,7 +162,7 @@ export function VerdictCard({
             <button
               type="button"
               onClick={() => onMoveToTrash(item.id)}
-              className="rounded-lg bg-rose-500/90 px-3 py-1.5 text-xs font-semibold text-white hover:bg-rose-400"
+              className="rounded-full bg-[#4096F7] px-3.5 py-1.5 text-xs font-medium text-white shadow-[inset_0_1px_0_rgba(255,255,255,0.22)] transition hover:bg-[#2B84EC] active:scale-[0.97]"
             >
               Move to trash
             </button>
@@ -127,16 +171,16 @@ export function VerdictCard({
             <button
               type="button"
               onClick={() => onWronglyMarkedSafe(item.id)}
-              className="rounded-lg border border-amber-500/40 bg-amber-500/10 px-2.5 py-1.5 text-xs font-medium text-amber-200 hover:bg-amber-500/20"
+              className="rounded-full border border-amber-200 bg-amber-50/80 px-3.5 py-1.5 text-xs font-medium text-amber-900 transition hover:bg-amber-100/70"
             >
-              Wrongly marked safe
+              Wrong call, keep this
             </button>
           )}
           {item.verdictTier === "review" && (
             <button
               type="button"
               onClick={() => onKeep(item.id)}
-              className="rounded-lg border border-slate-700 px-3 py-1.5 text-xs font-medium text-slate-200 hover:bg-slate-800"
+              className="rounded-full border border-[rgba(22,24,29,0.14)] bg-white px-3.5 py-1.5 text-xs font-medium text-[#16181D] transition hover:bg-[#F8F9FB]"
             >
               Keep
             </button>

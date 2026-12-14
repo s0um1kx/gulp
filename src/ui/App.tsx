@@ -1,5 +1,12 @@
-import { useCallback, useEffect, useMemo, useRef, useState, type DragEvent } from "react";
-import { generateDemoVaultFiles } from "../app/demo-vault.ts";
+import {
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  type DragEvent,
+  type PointerEvent as ReactPointerEvent,
+} from "react";
 import {
   computeCalibrationStats,
   loadOnboardingState,
@@ -45,6 +52,58 @@ function downloadTextFile(filename: string, content: string, mimeType: string): 
   URL.revokeObjectURL(url);
 }
 
+interface DraggableStickerProps {
+  label: string;
+}
+
+function DraggableBookmarkSticker({ label }: DraggableStickerProps) {
+  const [offset, setOffset] = useState({ x: 0, y: 0, rotate: -4 });
+  const [dragging, setDragging] = useState(false);
+  const startRef = useRef<{ x: number; y: number } | null>(null);
+
+  const handlePointerDown = (e: ReactPointerEvent<HTMLDivElement>) => {
+    e.currentTarget.setPointerCapture(e.pointerId);
+    startRef.current = { x: e.clientX - offset.x, y: e.clientY - offset.y };
+    setDragging(true);
+  };
+
+  const handlePointerMove = (e: ReactPointerEvent<HTMLDivElement>) => {
+    if (!dragging || !startRef.current) return;
+    const dx = Math.max(-72, Math.min(72, e.clientX - startRef.current.x));
+    const dy = Math.max(-56, Math.min(56, e.clientY - startRef.current.y));
+    setOffset({ x: dx, y: dy, rotate: dx * 0.14 - 4 });
+  };
+
+  const handlePointerUp = () => {
+    setDragging(false);
+    startRef.current = null;
+    setOffset({ x: 0, y: 0, rotate: -4 });
+  };
+
+  return (
+    <div
+      role="presentation"
+      onPointerDown={handlePointerDown}
+      onPointerMove={handlePointerMove}
+      onPointerUp={handlePointerUp}
+      onPointerCancel={handlePointerUp}
+      title="Drag me"
+      style={{
+        transform: `translate3d(${offset.x}px, ${offset.y}px, 0) rotate(${offset.rotate}deg)`,
+        transition: dragging
+          ? "none"
+          : "transform 480ms cubic-bezier(0.34, 1.4, 0.64, 1)",
+      }}
+      className="floating-chip absolute right-5 bottom-5 z-20 cursor-grab select-none touch-none active:cursor-grabbing"
+    >
+      <span className="inline-flex h-5 w-5 items-center justify-center rounded-full bg-[#4096F7] text-[11px] font-semibold text-white">
+        G
+      </span>
+      <span>{label}</span>
+    </div>
+  );
+}
+
 export function App() {
   const storage = useMemo(() => new IdbStorageAdapter(), []);
   const folder = useMemo(
@@ -68,9 +127,18 @@ export function App() {
   const [onboarding, setOnboarding] = useState<OnboardingState>(() => loadOnboardingState());
   const [statusNotice, setStatusNotice] = useState<string | null>(null);
   const [copiedToast, setCopiedToast] = useState(false);
+  const [scrolled, setScrolled] = useState(false);
+  const [dragActive, setDragActive] = useState(false);
 
   const fileInputRef = useRef<HTMLInputElement | null>(null);
   const folderFallbackRef = useRef<HTMLInputElement | null>(null);
+
+  useEffect(() => {
+    const onScroll = () => setScrolled(window.scrollY > 24);
+    onScroll();
+    window.addEventListener("scroll", onScroll, { passive: true });
+    return () => window.removeEventListener("scroll", onScroll);
+  }, []);
 
   const refreshProjections = useCallback(async () => {
     const list = await storage.listProjections();
@@ -168,16 +236,10 @@ export function App() {
 
   const handleDrop = async (event: DragEvent<HTMLDivElement>) => {
     event.preventDefault();
+    setDragActive(false);
     if (event.dataTransfer.files.length > 0) {
       await pipeline.ingestBrowserFiles(Array.from(event.dataTransfer.files));
     }
-  };
-
-  const handleLoadDemoVault = async () => {
-    setStatusNotice("Generating 12 local sample screenshots...");
-    const files = await generateDemoVaultFiles();
-    setStatusNotice(null);
-    await pipeline.ingestBrowserFiles(files);
   };
 
   const handleMoveToTrash = async (ids: string[]) => {
@@ -210,7 +272,7 @@ export function App() {
       ...item,
       verdictTier: "keep",
       verdictCategory: "low_confidence_keep",
-      reasonLine: "Flagged by you as wrongly marked safe — kept",
+      reasonLine: "Flagged by you as wrongly marked safe, kept",
       userFeedback: "wrongly_marked_safe",
     });
     await refreshProjections();
@@ -282,201 +344,436 @@ export function App() {
 
   return (
     <div
-      className="mx-auto min-h-screen max-w-6xl space-y-6 px-4 py-6 sm:px-6"
-      onDragOver={(e) => e.preventDefault()}
+      className="min-h-screen bg-white text-[#16181D]"
+      onDragOver={(e) => {
+        e.preventDefault();
+        setDragActive(true);
+      }}
+      onDragLeave={() => setDragActive(false)}
       onDrop={handleDrop}
     >
-      <header className="flex flex-wrap items-center justify-between gap-4 border-b border-slate-800 pb-5">
-        <div>
-          <h1 className="text-2xl font-bold tracking-tight text-white">Gulp</h1>
-          <p className="text-sm text-slate-400">
-            Local-first screenshot triage. Nothing leaves your browser.
-          </p>
-        </div>
-
-        <div className="flex flex-wrap items-center gap-2.5">
-          {supportsDirectoryPicker && (
-            <button
-              type="button"
-              onClick={handlePickDesktopFolder}
-              className="rounded-xl bg-sky-500 px-4 py-2 text-sm font-semibold text-slate-950 hover:bg-sky-400"
-            >
-              Pick folder (Desktop Mode)
-            </button>
-          )}
-          <button
-            type="button"
-            onClick={() => fileInputRef.current?.click()}
-            className="rounded-xl border border-slate-700 bg-slate-900 px-4 py-2 text-sm font-medium text-slate-100 hover:bg-slate-800"
-          >
-            Import screenshots
-          </button>
-          {!supportsDirectoryPicker && (
-            <button
-              type="button"
-              onClick={() => folderFallbackRef.current?.click()}
-              className="rounded-xl border border-slate-700 bg-slate-900 px-4 py-2 text-sm font-medium text-slate-100 hover:bg-slate-800"
-            >
-              Import folder (Copy Mode)
-            </button>
-          )}
-          <button
-            type="button"
-            onClick={handleLoadDemoVault}
-            className="rounded-xl border border-slate-700 px-3.5 py-2 text-sm text-slate-300 hover:bg-slate-900"
-          >
-            Load 12 sample screenshots
-          </button>
-        </div>
-
-        <input
-          ref={fileInputRef}
-          type="file"
-          multiple
-          accept="image/png,image/jpeg,image/webp"
-          className="hidden"
-          onChange={(e) => handleBrowserFiles(e.target.files)}
-        />
-        <input
-          ref={folderFallbackRef}
-          type="file"
-          multiple
-          {...({ webkitdirectory: "" } as Record<string, string>)}
-          className="hidden"
-          onChange={(e) => handleBrowserFiles(e.target.files)}
-        />
-      </header>
-
-      {needsReconnectDirIds.length > 0 && (
-        <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-amber-500/40 bg-amber-500/10 px-4 py-3 text-sm text-amber-200">
-          <span>Folder write access needs re-approval after reload before trashing or restoring.</span>
-          <button
-            type="button"
-            onClick={handleReconnectFolders}
-            className="rounded-lg bg-amber-400 px-3.5 py-1.5 text-xs font-semibold text-slate-950 hover:bg-amber-300"
-          >
-            Reconnect folder permission
-          </button>
-        </div>
-      )}
-
-      {progress.phase !== "idle" && (
-        <div className="rounded-xl border border-sky-500/30 bg-slate-900 px-4 py-3 text-sm text-slate-200">
-          <div className="flex items-center justify-between">
-            <span>
-              {progress.phase === "scanning" && "Scanning folder..."}
-              {progress.phase === "hashing" &&
-                `Pass 1 (hashes & duplicates): ${progress.completed}/${progress.total} ${progress.currentName ?? ""}`}
-              {progress.phase === "ocr" &&
-                `Pass 2 (local OCR): ${progress.completed + 1}/${progress.total} ${progress.currentName ?? ""}`}
+      {/* Sticky Minimal Header (72px) */}
+      <header
+        className={`sticky top-0 z-40 h-[72px] transition-all duration-200 ${
+          scrolled
+            ? "border-b border-[rgba(22,24,29,0.07)] bg-white/82 backdrop-blur-md"
+            : "border-b border-transparent bg-white/95"
+        }`}
+      >
+        <div className="mx-auto flex h-full max-w-[1200px] items-center justify-between gap-4 px-5 sm:px-8">
+          <div className="flex items-center gap-3">
+            <img
+              src="/icon.svg"
+              alt="Gulp"
+              className="squircle-icon h-10 w-10 shrink-0"
+            />
+            <span className="heading-editorial text-[24px] leading-none">Gulp</span>
+            <span className="hidden rounded-full border border-[rgba(22,24,29,0.06)] bg-[#EFEFF2] px-2.5 py-1 text-[12px] font-medium text-[#3A3F4B] sm:inline-flex">
+              Local-first
             </span>
           </div>
-        </div>
-      )}
 
-      {statusNotice && (
-        <div className="flex items-center justify-between rounded-xl border border-slate-700 bg-slate-900 px-4 py-2.5 text-sm text-slate-200">
-          <span>{statusNotice}</span>
-          <button
-            type="button"
-            onClick={() => setStatusNotice(null)}
-            className="text-xs text-slate-400 hover:text-white"
-          >
-            Dismiss
-          </button>
-        </div>
-      )}
-
-      {failedCount > 0 && (
-        <div className="flex items-center justify-between rounded-xl border border-rose-500/30 bg-rose-500/10 px-4 py-2.5 text-sm text-rose-200">
-          <span>{failedCount} image(s) timed out or failed OCR.</span>
-          <button
-            type="button"
-            onClick={() => pipeline.retryFailedItems()}
-            className="rounded-lg bg-rose-500 px-3 py-1 text-xs font-semibold text-white hover:bg-rose-400"
-          >
-            Retry failed
-          </button>
-        </div>
-      )}
-
-      <StorageBanner
-        summary={storageSummary}
-        onCopyChecklist={() => handleExport("copy-list")}
-        copiedToast={copiedToast}
-      />
-
-      <OnboardingGate
-        batch={calibrationBatch}
-        state={onboarding}
-        stats={calibrationStats}
-        onDecide={handleOnboardingDecision}
-        onComplete={handleCompleteOnboarding}
-      />
-
-      {projections.length === 0 ? (
-        <div className="rounded-2xl border border-dashed border-slate-800 bg-slate-900/40 p-12 text-center">
-          <h2 className="text-lg font-semibold text-slate-100">
-            Drop screenshots here or load the 12-item Demo Vault
-          </h2>
-          <p className="mx-auto mt-2 max-w-xl text-sm text-slate-400">
-            Desktop Chrome/Edge moves confirmed Safe screenshots into a local .gulp-trash folder
-            with 30-day Undo. Other browsers run in Copy Mode with filename checklists.
-          </p>
-        </div>
-      ) : (
-        <div className="space-y-4">
-          <nav className="flex flex-wrap gap-2 border-b border-slate-800 pb-3">
-            {(
-              [
-                { id: "safe", label: `Safe to delete (${safeItems.length})` },
-                { id: "review", label: `Review (${reviewItems.length})` },
-                { id: "keep", label: `Keep (${keepItems.length})` },
-                { id: "trash", label: `Trash 30d (${trashedItems.length})` },
-              ] as const
-            ).map((tab) => (
+          <div className="flex flex-wrap items-center gap-2">
+            {supportsDirectoryPicker && (
               <button
-                key={tab.id}
                 type="button"
-                onClick={() => setActiveTab(tab.id)}
-                className={`rounded-lg px-3.5 py-2 text-sm font-medium ${
-                  activeTab === tab.id
-                    ? "bg-slate-100 text-slate-950"
-                    : "text-slate-300 hover:bg-slate-900"
-                }`}
+                onClick={handlePickDesktopFolder}
+                className="btn-pill-primary"
               >
-                {tab.label}
+                Pick folder
               </button>
-            ))}
-          </nav>
+            )}
+            <button
+              type="button"
+              onClick={() => fileInputRef.current?.click()}
+              className={supportsDirectoryPicker ? "btn-pill-secondary" : "btn-pill-primary"}
+            >
+              Import screenshots
+            </button>
+            {!supportsDirectoryPicker && (
+              <button
+                type="button"
+                onClick={() => folderFallbackRef.current?.click()}
+                className="btn-pill-secondary hidden sm:inline-flex"
+              >
+                Import folder
+              </button>
+            )}
+          </div>
 
-          {activeTab === "trash" ? (
-            <TrashView
-              items={trashedItems}
-              onUndo={handleUndoTrash}
-              onEmptyTrash={handleEmptyTrash}
-              onExportMarkdown={() => handleExport("md")}
-              onExportJson={() => handleExport("json")}
-            />
-          ) : (
-            <PileView
-              tier={activeTab}
-              items={
-                activeTab === "safe"
-                  ? safeItems
-                  : activeTab === "review"
-                    ? reviewItems
-                    : keepItems
-              }
-              storage={storage}
-              bulkUnlocked={onboarding.completed || calibrationBatch.length === 0}
-              onMoveToTrash={handleMoveToTrash}
-              onKeep={handleKeepItem}
-              onWronglyMarkedSafe={handleWronglyMarkedSafe}
-            />
-          )}
+          <input
+            ref={fileInputRef}
+            type="file"
+            multiple
+            accept="image/png,image/jpeg,image/webp"
+            className="hidden"
+            onChange={(e) => handleBrowserFiles(e.target.files)}
+          />
+          <input
+            ref={folderFallbackRef}
+            type="file"
+            multiple
+            {...({ webkitdirectory: "" } as Record<string, string>)}
+            className="hidden"
+            onChange={(e) => handleBrowserFiles(e.target.files)}
+          />
         </div>
-      )}
+      </header>
+
+      <main className="mx-auto max-w-[1200px] space-y-6 px-5 pt-6 pb-20 sm:px-8">
+        {needsReconnectDirIds.length > 0 && (
+          <div className="flex flex-wrap items-center justify-between gap-3 rounded-[20px] border border-amber-200 bg-amber-50/80 px-5 py-3.5 text-sm text-amber-900">
+            <span>Folder write access needs re-approval after reload before trashing or restoring.</span>
+            <button
+              type="button"
+              onClick={handleReconnectFolders}
+              className="rounded-full bg-amber-500 px-4 py-1.5 text-xs font-medium text-white transition hover:bg-amber-600"
+            >
+              Reconnect folder
+            </button>
+          </div>
+        )}
+
+        {progress.phase !== "idle" && (
+          <div className="rounded-[20px] border border-[rgba(64,150,247,0.22)] bg-[rgba(64,150,247,0.06)] px-5 py-3.5 text-sm text-[#1F74D8]">
+            <div className="flex items-center justify-between gap-3">
+              <span className="font-medium">
+                {progress.phase === "scanning" && "Scanning folder..."}
+                {progress.phase === "hashing" &&
+                  `Pass 1 (hashes & duplicates): ${progress.completed}/${progress.total} ${progress.currentName ?? ""}`}
+                {progress.phase === "ocr" &&
+                  `Pass 2 (local OCR): ${progress.completed + 1}/${progress.total} ${progress.currentName ?? ""}`}
+              </span>
+              {progress.total > 0 && (
+                <span className="font-mono-tabular text-xs text-[#1F74D8]">
+                  {Math.min(100, Math.round(((progress.completed + (progress.phase === "ocr" ? 1 : 0)) / progress.total) * 100))}%
+                </span>
+              )}
+            </div>
+          </div>
+        )}
+
+        {statusNotice && (
+          <div className="flex items-center justify-between gap-3 rounded-[20px] border border-[rgba(22,24,29,0.08)] bg-[#F8F9FB] px-5 py-3 text-sm text-[#16181D]">
+            <span>{statusNotice}</span>
+            <button
+              type="button"
+              onClick={() => setStatusNotice(null)}
+              className="rounded-full px-3 py-1 text-xs font-medium text-[#5B616E] hover:bg-white hover:text-[#16181D]"
+            >
+              Dismiss
+            </button>
+          </div>
+        )}
+
+        {failedCount > 0 && (
+          <div className="flex items-center justify-between gap-3 rounded-[20px] border border-rose-200 bg-rose-50/80 px-5 py-3 text-sm text-rose-800">
+            <span>{failedCount} image(s) timed out or failed OCR.</span>
+            <button
+              type="button"
+              onClick={() => pipeline.retryFailedItems()}
+              className="rounded-full bg-rose-600 px-3.5 py-1.5 text-xs font-medium text-white hover:bg-rose-700"
+            >
+              Retry failed
+            </button>
+          </div>
+        )}
+
+        <StorageBanner
+          summary={storageSummary}
+          onCopyChecklist={() => handleExport("copy-list")}
+          copiedToast={copiedToast}
+        />
+
+        <OnboardingGate
+          batch={calibrationBatch}
+          state={onboarding}
+          stats={calibrationStats}
+          onDecide={handleOnboardingDecision}
+          onComplete={handleCompleteOnboarding}
+        />
+
+        {projections.length === 0 ? (
+          <div className="space-y-16 pt-4">
+            {/* Editorial Asymmetric 12-Column Hero */}
+            <section className="grid grid-cols-1 items-center gap-10 lg:grid-cols-12 lg:gap-12">
+              <div className="space-y-6 lg:col-span-5">
+                <h1 className="heading-editorial animate-fade-up text-[42px] sm:text-[54px] lg:text-[62px]">
+                  Clear what expired.
+                </h1>
+                <p
+                  className="animate-fade-up max-w-[40ch] text-[16px] leading-[1.6] text-[#5B616E] sm:text-[18px]"
+                  style={{ animationDelay: "120ms" }}
+                >
+                  Local-first screenshot triage in your browser. Every delete suggestion comes
+                  with plain-English proof and a 30-day undo folder.
+                </p>
+
+                <div
+                  className="animate-fade-up flex flex-wrap items-center gap-3 pt-1"
+                  style={{ animationDelay: "200ms" }}
+                >
+                  {supportsDirectoryPicker ? (
+                    <>
+                      <button
+                        type="button"
+                        onClick={handlePickDesktopFolder}
+                        className="btn-pill-primary px-6 py-3 text-[15px]"
+                      >
+                        Pick screenshots folder
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => fileInputRef.current?.click()}
+                        className="btn-pill-secondary px-5 py-3 text-[15px]"
+                      >
+                        Import screenshots
+                      </button>
+                    </>
+                  ) : (
+                    <button
+                      type="button"
+                      onClick={() => fileInputRef.current?.click()}
+                      className="btn-pill-primary px-6 py-3 text-[15px]"
+                    >
+                      Import screenshots
+                    </button>
+                  )}
+                </div>
+              </div>
+
+              {/* Elevated Neutral Showcase Stage (rounded-32px #F4F5F7) */}
+              <div className="lg:col-span-7">
+                <div
+                  className={`stage-plinth animate-device-rise relative flex min-h-[470px] flex-col items-center justify-end overflow-hidden px-6 pt-10 transition-colors sm:min-h-[540px] sm:px-10 ${
+                    dragActive ? "ring-2 ring-[#4096F7] ring-offset-2" : ""
+                  }`}
+                >
+                  <div
+                    aria-hidden="true"
+                    className="pointer-events-none absolute inset-0 bg-[radial-gradient(circle_at_50%_20%,rgba(255,255,255,0.85),transparent_70%)]"
+                  />
+
+                  {/* Floating Frosted Contextual Chips */}
+                  <div
+                    className="floating-chip absolute top-7 left-6 z-10 hidden sm:inline-flex"
+                    style={{ transform: "rotate(-2.5deg)" }}
+                  >
+                    <span className="h-2 w-2 rounded-full bg-[#4096F7]" />
+                    <span>Expired OTP · 14 Oct</span>
+                  </div>
+                  <div
+                    className="floating-chip absolute top-14 right-7 z-10 hidden sm:inline-flex"
+                    style={{ transform: "rotate(2.2deg)" }}
+                  >
+                    <span className="h-2 w-2 rounded-full bg-[#F59E0B]" />
+                    <span>Link detected</span>
+                  </div>
+                  <div
+                    className="floating-chip absolute bottom-24 left-6 z-10 hidden sm:inline-flex"
+                    style={{ transform: "rotate(1.8deg)" }}
+                  >
+                    <span className="h-2 w-2 rounded-full bg-[#8A909E]" />
+                    <span>Protected · Chat</span>
+                  </div>
+
+                  {/* Centered Light Device Frame peeking up from bottom */}
+                  <div className="ambient-float relative z-10 w-full max-w-[360px] translate-y-3 rounded-t-[44px] border border-[rgba(22,24,29,0.09)] bg-white p-4 pb-8 shadow-[var(--shadow-device)]">
+                    <div className="mx-auto mb-4 h-1.5 w-16 rounded-full bg-[#E5E7EB]" />
+
+                    <div className="mb-3 flex items-center justify-between px-1">
+                      <span className="heading-editorial text-[20px]">Gulp</span>
+                      <span className="rounded-full bg-[rgba(64,150,247,0.1)] px-2.5 py-1 text-[11px] font-medium text-[#1F74D8]">
+                        30-day undo
+                      </span>
+                    </div>
+
+                    <div className="space-y-2.5">
+                      <div className="rounded-[18px] border border-[rgba(22,24,29,0.06)] bg-[#F8F9FB] p-3.5">
+                        <div className="flex items-center justify-between gap-2">
+                          <span className="rounded-full bg-[rgba(64,150,247,0.1)] px-2.5 py-0.5 text-[11px] font-medium text-[#1F74D8]">
+                            Safe to delete
+                          </span>
+                          <span className="font-mono-tabular text-[11px] text-[#8A909E]">
+                            184 KB
+                          </span>
+                        </div>
+                        <p className="mt-2 text-[13px] font-medium text-[#16181D]">
+                          Expired OTP code from 14 Oct 2025
+                        </p>
+                      </div>
+
+                      <div className="rounded-[18px] border border-[rgba(22,24,29,0.06)] bg-[#F8F9FB] p-3.5">
+                        <div className="flex items-center justify-between gap-2">
+                          <span className="rounded-full bg-[rgba(245,158,11,0.12)] px-2.5 py-0.5 text-[11px] font-medium text-[#92400E]">
+                            Review
+                          </span>
+                          <span className="font-mono-tabular text-[11px] text-[#8A909E]">
+                            412 KB
+                          </span>
+                        </div>
+                        <p className="mt-2 text-[13px] font-medium text-[#16181D]">
+                          Link detected (amazon.in), check before deleting
+                        </p>
+                      </div>
+
+                      <div className="rounded-[18px] border border-[rgba(22,24,29,0.06)] bg-[#F8F9FB] p-3.5">
+                        <div className="flex items-center justify-between gap-2">
+                          <span className="rounded-full bg-[#EFEFF2] px-2.5 py-0.5 text-[11px] font-medium text-[#3A3F4B]">
+                            Keep
+                          </span>
+                          <span className="font-mono-tabular text-[11px] text-[#8A909E]">
+                            920 KB
+                          </span>
+                        </div>
+                        <p className="mt-2 text-[13px] font-medium text-[#16181D]">
+                          Looks like a chat conversation, keeping it safe
+                        </p>
+                      </div>
+                    </div>
+
+                    <div className="mt-4 text-center text-[12px] text-[#8A909E]">
+                      Or drop PNG, JPG, or WebP screenshots anywhere
+                    </div>
+                  </div>
+
+                  <DraggableBookmarkSticker label="30-day safety net" />
+                </div>
+              </div>
+            </section>
+
+            {/* 3-Card Light Editorial Flow */}
+            <section className="grid grid-cols-1 gap-5 md:grid-cols-3">
+              <div className="rounded-[24px] border border-[rgba(22,24,29,0.06)] bg-[#F8F9FB] p-6">
+                <span className="rounded-full bg-white px-3 py-1 text-[12px] font-medium text-[#5B616E] shadow-[var(--shadow-xs)]">
+                  Pass 1 & 2
+                </span>
+                <h2 className="heading-editorial mt-4 text-[24px]">
+                  Local OCR and hashes
+                </h2>
+                <p className="mt-2 text-[14px] leading-[1.6] text-[#5B616E]">
+                  Exact SHA-256 and perceptual dHash spot copies in seconds, then offline WASM OCR
+                  reads dates and codes inside your browser.
+                </p>
+              </div>
+
+              <div className="rounded-[24px] border border-[rgba(22,24,29,0.06)] bg-[#F8F9FB] p-6">
+                <span className="rounded-full bg-white px-3 py-1 text-[12px] font-medium text-[#5B616E] shadow-[var(--shadow-xs)]">
+                  Hard guardrails
+                </span>
+                <h2 className="heading-editorial mt-4 text-[24px]">
+                  Protected by default
+                </h2>
+                <p className="mt-2 text-[14px] leading-[1.6] text-[#5B616E]">
+                  Chats, low-text photos with faces, and financial or medical documents stay in Keep
+                  automatically.
+                </p>
+              </div>
+
+              <div className="rounded-[24px] border border-[rgba(22,24,29,0.06)] bg-[#F8F9FB] p-6">
+                <span className="rounded-full bg-white px-3 py-1 text-[12px] font-medium text-[#5B616E] shadow-[var(--shadow-xs)]">
+                  Reversible
+                </span>
+                <h2 className="heading-editorial mt-4 text-[24px]">
+                  30-day .gulp-trash
+                </h2>
+                <p className="mt-2 text-[14px] leading-[1.6] text-[#5B616E]">
+                  Desktop Chrome and Edge move confirmed shots into a local .gulp-trash folder with
+                  1-tap Undo. Other browsers build a copy-ready cleanup list.
+                </p>
+              </div>
+            </section>
+          </div>
+        ) : (
+          <div className="space-y-6">
+            <div className="flex flex-wrap items-center justify-between gap-4">
+              <nav
+                aria-label="Screenshot piles"
+                className="inline-flex flex-wrap items-center gap-1 rounded-full border border-[rgba(22,24,29,0.06)] bg-[#F4F5F7] p-1.5"
+              >
+                {(
+                  [
+                    { id: "safe", label: "Safe to delete", count: safeItems.length },
+                    { id: "review", label: "Review", count: reviewItems.length },
+                    { id: "keep", label: "Keep", count: keepItems.length },
+                    { id: "trash", label: "Trash 30d", count: trashedItems.length },
+                  ] as const
+                ).map((tab) => {
+                  const isActive = activeTab === tab.id;
+                  return (
+                    <button
+                      key={tab.id}
+                      type="button"
+                      onClick={() => setActiveTab(tab.id)}
+                      className={`inline-flex items-center gap-2 rounded-full px-4 py-2 text-[14px] font-medium transition-all duration-200 ${
+                        isActive
+                          ? "bg-white text-[#16181D] shadow-[var(--shadow-xs)]"
+                          : "text-[#5B616E] hover:text-[#16181D]"
+                      }`}
+                    >
+                      <span>{tab.label}</span>
+                      <span
+                        className={`font-mono-tabular rounded-full px-2 py-0.5 text-[11px] ${
+                          isActive
+                            ? "bg-[rgba(64,150,247,0.12)] text-[#1F74D8]"
+                            : "bg-white/70 text-[#8A909E]"
+                        }`}
+                      >
+                        {tab.count}
+                      </span>
+                    </button>
+                  );
+                })}
+              </nav>
+
+              <button
+                type="button"
+                disabled={progress.phase !== "idle"}
+                onClick={() => pipeline.reanalyzeAll()}
+                className="btn-pill-secondary disabled:opacity-40"
+              >
+                {progress.phase === "ocr" ? "Scanning..." : "Re-scan text"}
+              </button>
+            </div>
+
+            {activeTab === "trash" ? (
+              <TrashView
+                items={trashedItems}
+                onUndo={handleUndoTrash}
+                onEmptyTrash={handleEmptyTrash}
+                onExportMarkdown={() => handleExport("md")}
+                onExportJson={() => handleExport("json")}
+              />
+            ) : (
+              <PileView
+                tier={activeTab}
+                items={
+                  activeTab === "safe"
+                    ? safeItems
+                    : activeTab === "review"
+                      ? reviewItems
+                      : keepItems
+                }
+                storage={storage}
+                bulkUnlocked={onboarding.completed || calibrationBatch.length === 0}
+                onMoveToTrash={handleMoveToTrash}
+                onKeep={handleKeepItem}
+                onWronglyMarkedSafe={handleWronglyMarkedSafe}
+              />
+            )}
+          </div>
+        )}
+      </main>
+
+      <footer className="border-t border-[rgba(22,24,29,0.07)] bg-white">
+        <div className="mx-auto flex max-w-[1200px] flex-wrap items-center justify-between gap-4 px-5 py-8 text-[13px] text-[#8A909E] sm:px-8">
+          <div className="flex items-center gap-2.5">
+            <span className="heading-editorial text-[18px] text-[#16181D]">Gulp</span>
+            <span>Zero network calls for your screenshots.</span>
+          </div>
+          <span>Local .gulp-trash recovery keeps confirmed files for 30 days.</span>
+        </div>
+      </footer>
     </div>
   );
 }

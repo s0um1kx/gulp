@@ -75,6 +75,7 @@ function buildQueuedItem(params: {
     retryCount: 0,
     ocrEngine: "",
     ocrText: "",
+    ocrGist: "",
     ocrMeanConf: 0,
     ocrMinCodeConf: 0,
     ocrDurationMs: 0,
@@ -137,6 +138,7 @@ export class IngestionPipeline {
       );
       await this.deps.storage.putItem({
         ...item,
+        ocrGist: result.ocrGist,
         signals: result.signals,
         verdictTier: result.verdictTier,
         verdictCategory: result.verdictCategory,
@@ -330,6 +332,7 @@ export class IngestionPipeline {
           await this.deps.storage.putItem({
             ...working,
             state: "triaged",
+            ocrGist: evalRes.ocrGist,
             signals: evalRes.signals,
             verdictTier: evalRes.verdictTier,
             verdictCategory: evalRes.verdictCategory,
@@ -372,6 +375,25 @@ export class IngestionPipeline {
     }
     await this.notifyUpdated();
     await this.runPendingOcrQueue();
+  }
+
+  async reanalyzeAll(): Promise<void> {
+    if (this.running) return;
+    const projections = await this.deps.storage.listProjections();
+    for (const proj of projections) {
+      if (proj.state !== "triaged" && proj.state !== "failed") continue;
+      const item = await this.deps.storage.getItem(proj.id);
+      if (!item) continue;
+      await this.deps.storage.putItem({
+        ...item,
+        state: "queued",
+        retryCount: 0,
+        errorMessage: undefined,
+      });
+    }
+    await this.notifyUpdated();
+    const dupMap = await this.recomputeDuplicates();
+    await this.runPendingOcrQueue(dupMap);
   }
 
   private async loadSourceBlob(item: ScreenshotItem): Promise<Blob | null> {

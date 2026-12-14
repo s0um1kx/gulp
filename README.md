@@ -10,7 +10,6 @@ Local-first screenshot triage PWA that tells you what is safe to delete, explain
 - Two storage modes:
   - **Desktop Folder Mode** (Chromium `showDirectoryPicker`): moves confirmed deletions into `<folder>/.gulp-trash/` using copy-verify-remove and supports 1-tap Undo.
   - **Browser Copy Mode** (Safari/Firefox/mobile fallback): stores copies in IndexedDB trash and exports a filename/date checklist for manual cleanup in your device gallery.
-- Built-in 12-item Demo Vault (`Load 12 sample screenshots`) and 5-item onboarding trust calibration.
 
 ## Commands
 
