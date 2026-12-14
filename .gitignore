@@ -1,6 +1,8 @@
 node_modules/
 dist/
 .vite/
+.cloudflare/
+.wrangler/
 *.local
 eval/private/*
 !eval/private/manifest.meta.json
