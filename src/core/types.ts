@@ -1,14 +1,29 @@
 export type VerdictTier = "safe" | "review" | "keep";
 
+export type ContentTag =
+  | "OTP / Auth"
+  | "Promo / Event"
+  | "Finance / Docs"
+  | "Chat"
+  | "Education"
+  | "Code / Dev"
+  | "Receipt / Order"
+  | "Web / Link"
+  | "Social / Q&A"
+  | "Photo / Meme"
+  | "Random";
+
 export type VerdictRuleCategory =
   | "expired_otp"
   | "expired_event_or_ticket"
   | "expired_promo"
   | "duplicate"
+  | "random_clutter"
   | "url_review"
   | "burst_capture_review"
   | "past_date_review"
   | "stale_capture_review"
+  | "stale_reference_review"
   | "guardrail_chat"
   | "guardrail_visual_or_face"
   | "guardrail_sensitive_doc"
@@ -83,6 +98,7 @@ export interface ScreenshotItem {
   height: number;
   capturedAt: number;
   createdAt: number;
+  updatedAt?: number;
   state: ItemState;
   errorMessage?: string;
   retryCount: number;
@@ -95,6 +111,8 @@ export interface ScreenshotItem {
   ocrDurationMs: number;
 
   signals: ExtractedSignals;
+  contentTag: ContentTag;
+  tags: ContentTag[];
   verdictTier: VerdictTier;
   verdictCategory: VerdictRuleCategory;
   reasonLine: string;
@@ -124,6 +142,8 @@ export interface CoreEvalInput {
 export interface CoreEvalResult {
   ocrGist: string;
   signals: ExtractedSignals;
+  contentTag: ContentTag;
+  tags: ContentTag[];
   verdictTier: VerdictTier;
   verdictCategory: VerdictRuleCategory;
   reasonLine: string;
