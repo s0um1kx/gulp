@@ -187,6 +187,9 @@ export function OnboardingGate({
             <span className={`gulp-chip text-[12px] ${TIER_CHIP[activeItem.verdictTier]}`}>
               {TIER_LABEL[activeItem.verdictTier]}
             </span>
+            <span className="gulp-chip gulp-chip-neutral text-[11.5px]">
+              {activeItem.contentTag ?? "Random"}
+            </span>
             <span className="truncate text-[14px] font-semibold text-[var(--ink)]">
               {activeItem.originalFilename ?? activeItem.id}
             </span>

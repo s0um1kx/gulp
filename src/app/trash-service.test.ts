@@ -66,6 +66,8 @@ function makeItem(overrides: Partial<ScreenshotItem> & { id: string }): Screensh
     ocrMinCodeConf: 90,
     ocrDurationMs: 10,
     signals: { dates: [], codes: [], urls: [], amounts: [] },
+    contentTag: "OTP / Auth",
+    tags: ["OTP / Auth"],
     verdictTier: "safe",
     verdictCategory: "expired_otp",
     reasonLine: "Expired OTP",

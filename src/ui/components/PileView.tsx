@@ -1,5 +1,5 @@
-import { useState } from "react";
-import type { VerdictTier } from "../../core/types.ts";
+import { useMemo, useState } from "react";
+import type { ContentTag, VerdictTier } from "../../core/types.ts";
 import type { ItemProjection, StoragePort } from "../../platform/ports.ts";
 import { VerdictCard } from "./VerdictCard.tsx";
 
@@ -25,7 +25,23 @@ export function PileView({
   onWronglyMarkedSafe,
 }: PileViewProps) {
   const [visibleLimit, setVisibleLimit] = useState(PAGE_SIZE);
-  const visibleItems = items.slice(0, visibleLimit);
+  const [selectedTag, setSelectedTag] = useState<ContentTag | "All">("All");
+
+  const tagCounts = useMemo(() => {
+    const map = new Map<ContentTag, number>();
+    for (const item of items) {
+      const tag = item.contentTag ?? "Random";
+      map.set(tag, (map.get(tag) ?? 0) + 1);
+    }
+    return Array.from(map.entries()).sort((a, b) => b[1] - a[1]);
+  }, [items]);
+
+  const filteredItems = useMemo(() => {
+    if (selectedTag === "All") return items;
+    return items.filter((item) => (item.contentTag ?? "Random") === selectedTag);
+  }, [items, selectedTag]);
+
+  const visibleItems = filteredItems.slice(0, visibleLimit);
 
   if (items.length === 0) {
     return (
@@ -36,23 +52,58 @@ export function PileView({
   }
 
   return (
-    <div className="space-y-5">
-      {tier === "safe" && (
-        <div className="gulp-fr flex-row flex-wrap items-center justify-between gap-4 px-5 py-4">
-          <p className="m-0 text-[15px] text-[var(--soft)]">
-            <span className="font-mono-tabular font-semibold text-[var(--ink)]">{items.length}</span>{" "}
-            screenshot{items.length === 1 ? "" : "s"} marked Safe with plain-English proof. Moving
-            to trash stays reversible for 30 days.
+    <div className="space-y-4">
+      {tagCounts.length > 1 && (
+        <div className="flex flex-wrap items-center gap-1.5">
+          <button
+            type="button"
+            onClick={() => setSelectedTag("All")}
+            className={`gulp-chip cursor-pointer text-[12.5px] transition ${
+              selectedTag === "All"
+                ? "gulp-ring bg-white text-[var(--ink)]"
+                : "bg-white/75 text-[var(--soft)] hover:bg-white"
+            }`}
+          >
+            All ({items.length})
+          </button>
+          {tagCounts.map(([tag, count]) => (
+            <button
+              key={tag}
+              type="button"
+              onClick={() => setSelectedTag(tag)}
+              className={`gulp-chip cursor-pointer text-[12.5px] transition ${
+                selectedTag === tag
+                  ? "gulp-ring bg-white text-[var(--ink)]"
+                  : "bg-white/75 text-[var(--soft)] hover:bg-white"
+              }`}
+            >
+              {tag} ({count})
+            </button>
+          ))}
+        </div>
+      )}
+
+      {(tier === "safe" || selectedTag !== "All") && filteredItems.length > 0 && (
+        <div className="gulp-fr flex-row flex-wrap items-center justify-between gap-4 px-5 py-3.5">
+          <p className="m-0 text-[14.5px] text-[var(--soft)]">
+            <span className="font-mono-tabular font-semibold text-[var(--ink)]">
+              {filteredItems.length}
+            </span>{" "}
+            {selectedTag === "All" ? "screenshot" : `${selectedTag} screenshot`}
+            {filteredItems.length === 1 ? "" : "s"}{" "}
+            {tier === "safe"
+              ? "marked Safe with plain-English proof. Trash stays reversible for 30 days."
+              : "shown in this tag."}
           </p>
           <button
             type="button"
-            disabled={!bulkUnlocked}
-            onClick={() => onMoveToTrash(items.map((i) => i.id))}
-            className="gulp-btn gulp-btn-lily"
+            disabled={tier === "safe" && !bulkUnlocked}
+            onClick={() => onMoveToTrash(filteredItems.map((i) => i.id))}
+            className={`gulp-btn ${tier === "safe" ? "gulp-btn-lily" : "gulp-btn-primary"}`}
           >
-            {bulkUnlocked
-              ? `Move ${items.length} to trash`
-              : "Finish 5-item gut check to bulk trash"}
+            {tier === "safe" && !bulkUnlocked
+              ? "Finish 5-item gut check to bulk trash"
+              : `Move ${filteredItems.length} to trash`}
           </button>
         </div>
       )}
@@ -70,15 +121,15 @@ export function PileView({
         ))}
       </div>
 
-      {items.length > visibleLimit && (
+      {filteredItems.length > visibleLimit && (
         <div className="flex justify-center pt-2">
           <button
             type="button"
             onClick={() => setVisibleLimit((prev) => prev + PAGE_SIZE)}
             className="gulp-btn"
           >
-            Show {Math.min(PAGE_SIZE, items.length - visibleLimit)} more (
-            {items.length - visibleLimit} remaining)
+            Show {Math.min(PAGE_SIZE, filteredItems.length - visibleLimit)} more (
+            {filteredItems.length - visibleLimit} remaining)
           </button>
         </div>
       )}

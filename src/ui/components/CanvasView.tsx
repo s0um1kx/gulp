@@ -294,9 +294,14 @@ export function CanvasView({
                       onZoom={(url, title) => setZoomedPreview({ url, title })}
                     />
 
-                    <b className="truncate px-1 text-[15px] font-semibold text-[var(--ink)]">
-                      {activeItem.originalFilename ?? activeItem.id}
-                    </b>
+                    <div className="flex items-center justify-between gap-2 px-1">
+                      <b className="truncate text-[15px] font-semibold text-[var(--ink)]">
+                        {activeItem.originalFilename ?? activeItem.id}
+                      </b>
+                      <span className="gulp-chip gulp-chip-neutral shrink-0 px-2.5 py-0.5 text-[11.5px]">
+                        {activeItem.contentTag ?? "Random"}
+                      </span>
+                    </div>
                     <p className="m-0 line-clamp-2 px-1 text-[13.5px] leading-[1.38] text-[var(--soft)]">
                       {activeItem.reasonLine}
                     </p>

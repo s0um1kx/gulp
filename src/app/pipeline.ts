@@ -100,6 +100,7 @@ function buildQueuedItem(params: {
     height: params.height,
     capturedAt: params.capturedAt,
     createdAt: params.now,
+    updatedAt: params.now,
     state: "queued",
     retryCount: 0,
     ocrEngine: "",
@@ -109,6 +110,8 @@ function buildQueuedItem(params: {
     ocrMinCodeConf: 0,
     ocrDurationMs: 0,
     signals: emptySignals(),
+    contentTag: "Random",
+    tags: ["Random"],
     verdictTier: "keep",
     verdictCategory: "low_confidence_keep",
     reasonLine: "Queued for local text scan...",
@@ -167,8 +170,11 @@ export class IngestionPipeline {
       );
       await this.deps.storage.putItem({
         ...item,
+        updatedAt: now,
         ocrGist: result.ocrGist,
         signals: result.signals,
+        contentTag: result.contentTag,
+        tags: result.tags,
         verdictTier: result.verdictTier,
         verdictCategory: result.verdictCategory,
         reasonLine: result.reasonLine,
@@ -372,9 +378,12 @@ export class IngestionPipeline {
 
           await this.deps.storage.putItem({
             ...working,
+            updatedAt: this.now(),
             state: "triaged",
             ocrGist: evalRes.ocrGist,
             signals: evalRes.signals,
+            contentTag: evalRes.contentTag,
+            tags: evalRes.tags,
             verdictTier: evalRes.verdictTier,
             verdictCategory: evalRes.verdictCategory,
             reasonLine: evalRes.reasonLine,

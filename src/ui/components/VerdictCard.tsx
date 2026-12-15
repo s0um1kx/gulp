@@ -80,9 +80,14 @@ export function VerdictCard({
       </div>
 
       <div className="flex flex-1 flex-col gap-2 px-1 pt-0.5">
-        <span className={`gulp-chip text-[13px] ${CHIP_CLASS[item.verdictTier]}`}>
-          {BADGE_LABEL[item.verdictTier]}
-        </span>
+        <div className="flex flex-wrap items-center gap-1.5">
+          <span className={`gulp-chip text-[13px] ${CHIP_CLASS[item.verdictTier]}`}>
+            {BADGE_LABEL[item.verdictTier]}
+          </span>
+          <span className="gulp-chip gulp-chip-neutral text-[12px]">
+            {item.contentTag ?? "Random"}
+          </span>
+        </div>
 
         <b className="truncate text-[16px] font-semibold text-[var(--ink)]">
           {item.originalFilename ?? item.id}
