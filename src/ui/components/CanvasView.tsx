@@ -21,29 +21,25 @@ const PILE_META: Record<
     chipClass: string;
     tintClass: string;
     desktopOffsetClass: string;
-    mobileAlignClass: string;
   }
 > = {
   safe: {
     label: "Safe to delete",
     chipClass: "gulp-chip-safe",
     tintClass: "gulp-tp-safe",
-    desktopOffsetClass: "lg:mt-[50px]",
-    mobileAlignClass: "self-start",
+    desktopOffsetClass: "lg:mt-3",
   },
   review: {
     label: "Review",
     chipClass: "gulp-chip-review",
     tintClass: "gulp-tp-review",
     desktopOffsetClass: "lg:mt-0",
-    mobileAlignClass: "self-end",
   },
   keep: {
     label: "Keep",
     chipClass: "gulp-chip-keep",
     tintClass: "gulp-tp-keep",
-    desktopOffsetClass: "lg:mt-[90px]",
-    mobileAlignClass: "self-start",
+    desktopOffsetClass: "lg:mt-6",
   },
 };
 
@@ -51,10 +47,12 @@ function StackPreview({
   item,
   storage,
   tintClass,
+  onZoom,
 }: {
   item: ItemProjection | undefined;
   storage: StoragePort;
   tintClass: string;
+  onZoom: (url: string, title: string) => void;
 }) {
   const [thumbUrl, setThumbUrl] = useState<string | null>(null);
 
@@ -77,7 +75,15 @@ function StackPreview({
   }, [item, storage]);
 
   return (
-    <div className={`gulp-tp h-[160px] sm:h-[220px] ${tintClass}`}>
+    <div
+      onClick={(e) => {
+        if (!thumbUrl || !item) return;
+        e.stopPropagation();
+        onZoom(thumbUrl, item.originalFilename ?? item.id);
+      }}
+      title={thumbUrl ? "Click to enlarge screenshot" : undefined}
+      className={`gulp-tp h-[190px] sm:h-[205px] ${tintClass} ${thumbUrl ? "cursor-zoom-in" : ""}`}
+    >
       {thumbUrl && item ? (
         <img
           src={thumbUrl}
@@ -115,6 +121,7 @@ export function CanvasView({
   });
   const [draggingItemId, setDraggingItemId] = useState<string | null>(null);
   const [dropTargetTier, setDropTargetTier] = useState<VerdictTier | null>(null);
+  const [zoomedPreview, setZoomedPreview] = useState<{ url: string; title: string } | null>(null);
 
   const piles: Record<VerdictTier, ItemProjection[]> = {
     safe: safeItems,
@@ -148,8 +155,30 @@ export function CanvasView({
   };
 
   return (
-    <div className="flex min-h-[680px] flex-col justify-between pt-4 sm:pt-10">
-      <div className="flex flex-col items-center gap-8 lg:flex-row lg:flex-wrap lg:items-start lg:justify-center lg:gap-14">
+    <div className="flex flex-col gap-4 pt-1">
+      {/* Mobile pile switcher eliminates vertical stacking scroll across 3 decks */}
+      <div className="flex items-center justify-center gap-1.5 lg:hidden">
+        {(["safe", "review", "keep"] as const).map((tier) => {
+          const meta = PILE_META[tier];
+          const active = selectedTier === tier;
+          return (
+            <button
+              key={tier}
+              type="button"
+              onClick={() => setSelectedTier(tier)}
+              className={`gulp-chip cursor-pointer text-[12.5px] transition ${
+                active
+                  ? `${meta.chipClass} gulp-ring`
+                  : "bg-white/85 text-[var(--soft)] hover:bg-white"
+              }`}
+            >
+              {tier === "safe" ? "Safe" : meta.label}: {piles[tier].length}
+            </button>
+          );
+        })}
+      </div>
+
+      <div className="flex flex-col items-center gap-6 lg:grid lg:grid-cols-3 lg:items-start lg:gap-8">
         {(["safe", "review", "keep"] as const).map((tier) => {
           const items = piles[tier];
           const meta = PILE_META[tier];
@@ -169,9 +198,11 @@ export function CanvasView({
                 if (dropTargetTier === tier) setDropTargetTier(null);
               }}
               onDrop={(e) => handleDropOnPile(e, tier)}
-              className={`flex w-full max-w-[320px] flex-col gap-1.5 transition-transform ${meta.mobileAlignClass} ${meta.desktopOffsetClass} ${
-                isDropTarget ? "scale-[1.02]" : ""
-              }`}
+              className={`${
+                isSelected ? "flex" : "hidden lg:flex"
+              } mx-auto w-full max-w-[330px] flex-col gap-1.5 transition-transform ${
+                meta.desktopOffsetClass
+              } ${isDropTarget ? "scale-[1.02]" : ""}`}
             >
               <div className="flex items-center justify-between gap-2">
                 <button
@@ -260,12 +291,13 @@ export function CanvasView({
                       item={activeItem}
                       storage={storage}
                       tintClass={meta.tintClass}
+                      onZoom={(url, title) => setZoomedPreview({ url, title })}
                     />
 
-                    <b className="truncate px-1 text-[16px] font-semibold text-[var(--ink)]">
+                    <b className="truncate px-1 text-[15px] font-semibold text-[var(--ink)]">
                       {activeItem.originalFilename ?? activeItem.id}
                     </b>
-                    <p className="m-0 px-1 text-[14px] leading-[1.4] text-[var(--soft)]">
+                    <p className="m-0 line-clamp-2 px-1 text-[13.5px] leading-[1.38] text-[var(--soft)]">
                       {activeItem.reasonLine}
                     </p>
 
@@ -277,7 +309,7 @@ export function CanvasView({
                             e.stopPropagation();
                             onSetTier(activeItem.id, "keep");
                           }}
-                          className="gulp-btn"
+                          className="gulp-btn gulp-btn-sm"
                         >
                           Keep
                         </button>
@@ -287,7 +319,7 @@ export function CanvasView({
                             e.stopPropagation();
                             onMoveToTrash([activeItem.id]);
                           }}
-                          className="gulp-btn gulp-btn-primary"
+                          className="gulp-btn gulp-btn-primary gulp-btn-sm"
                         >
                           Move to trash
                         </button>
@@ -302,7 +334,7 @@ export function CanvasView({
                             e.stopPropagation();
                             onWronglyMarkedSafe(activeItem.id);
                           }}
-                          className="gulp-btn text-[13.5px]"
+                          className="gulp-btn gulp-btn-sm text-[13px]"
                         >
                           Wrong call
                         </button>
@@ -312,16 +344,29 @@ export function CanvasView({
                             e.stopPropagation();
                             onMoveToTrash([activeItem.id]);
                           }}
-                          className="gulp-btn gulp-btn-primary text-[13.5px]"
+                          className="gulp-btn gulp-btn-primary gulp-btn-sm text-[13px]"
                         >
                           Trash this
                         </button>
                       </div>
                     )}
+
+                    {tier === "keep" && (
+                      <button
+                        type="button"
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          onOpenPileCards("keep");
+                        }}
+                        className="gulp-btn gulp-btn-sm mt-1 w-full text-[13px]"
+                      >
+                        Browse all {items.length} Keep cards
+                      </button>
+                    )}
                   </div>
                 ) : (
                   <div
-                    className={`gulp-fr items-center justify-center border-2 border-dashed py-14 text-center ${
+                    className={`gulp-fr items-center justify-center border-2 border-dashed py-12 text-center ${
                       isDropTarget
                         ? "gulp-ring border-[var(--ink)]"
                         : "border-[rgba(16,41,28,0.2)] shadow-none"
@@ -335,18 +380,18 @@ export function CanvasView({
               </div>
 
               {tier === "safe" && safeItems.length > 0 && (
-                <div className="mt-3 flex flex-col items-center gap-1.5">
+                <div className="mt-2 flex flex-col items-center gap-1">
                   <button
                     type="button"
                     disabled={!bulkUnlocked}
                     onClick={() => onMoveToTrash(safeItems.map((i) => i.id))}
-                    className="gulp-btn gulp-btn-lily"
+                    className="gulp-btn gulp-btn-lily gulp-btn-sm"
                   >
                     {bulkUnlocked
                       ? `Move ${safeItems.length} to trash`
                       : "Finish gut check to bulk trash"}
                   </button>
-                  <p className="m-0 text-center text-[14px] text-[var(--soft)]">
+                  <p className="m-0 text-center text-[13px] text-[var(--soft)]">
                     30 days left to recover
                   </p>
                 </div>
@@ -356,9 +401,39 @@ export function CanvasView({
         })}
       </div>
 
-      <p className="mt-10 pt-4 text-center text-[14px] text-[var(--soft)]">
-        Drag a card onto another stack to move it. Nothing is deleted until you confirm.
+      <p className="mt-2 text-center text-[13px] text-[var(--soft)]">
+        Tap any screenshot to zoom, or drag a card between stacks on desktop.
       </p>
+
+      {zoomedPreview && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          onClick={() => setZoomedPreview(null)}
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 p-4"
+        >
+          <div
+            onClick={(e) => e.stopPropagation()}
+            className="gulp-fr max-h-[90vh] w-full max-w-3xl p-4"
+          >
+            <div className="flex items-center justify-between gap-2">
+              <span className="truncate text-[14px] font-semibold">{zoomedPreview.title}</span>
+              <button
+                type="button"
+                onClick={() => setZoomedPreview(null)}
+                className="gulp-btn gulp-btn-sm"
+              >
+                Close
+              </button>
+            </div>
+            <img
+              src={zoomedPreview.url}
+              alt={zoomedPreview.title}
+              className="max-h-[75vh] w-full rounded-[14px] bg-[var(--mist)] object-contain p-2"
+            />
+          </div>
+        </div>
+      )}
     </div>
   );
 }

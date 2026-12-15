@@ -454,7 +454,7 @@ export function App() {
               </div>
             </header>
 
-            <main className="mt-6 flex-1 space-y-5">
+            <main className="mt-3 flex-1 space-y-3.5 sm:mt-4">
               {needsReconnectDirIds.length > 0 && (
                 <div className="gulp-fr flex-row flex-wrap items-center justify-between gap-3 border-2 border-[var(--amber)] bg-[var(--tint-review)] px-5 py-3.5 text-sm">
                   <span className="font-medium">
@@ -508,7 +508,7 @@ export function App() {
                   onImportFiles={() => fileInputRef.current?.click()}
                 />
               ) : (
-                <div className="space-y-5">
+                <div className="space-y-3.5">
                   {activeTab !== "trash" && (
                     <>
                       <StorageBanner
@@ -521,6 +521,7 @@ export function App() {
                         batch={calibrationBatch}
                         state={onboarding}
                         stats={calibrationStats}
+                        storage={storage}
                         onDecide={handleOnboardingDecision}
                         onComplete={handleCompleteOnboarding}
                       />
