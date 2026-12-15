@@ -42,6 +42,7 @@ export async function moveItemsToTrash(
         );
         await deps.storage.putItem({
           ...item,
+          updatedAt: now,
           state: "trashed",
           trashedAt: now,
           trashedFilename,
@@ -64,6 +65,7 @@ export async function moveItemsToTrash(
     } else {
       await deps.storage.putItem({
         ...item,
+        updatedAt: now,
         state: "trashed",
         trashedAt: now,
         trashedFilename: null,
@@ -117,6 +119,7 @@ export async function restoreItemsFromTrash(
 
     await deps.storage.putItem({
       ...item,
+      updatedAt: Date.now(),
       state: "triaged",
       relativePath: nextRelativePath,
       trashedAt: null,
@@ -150,6 +153,7 @@ export async function purgeItems(
 
     await deps.storage.putItem({
       ...item,
+      updatedAt: Date.now(),
       state: "purged",
       trashedAt: null,
       trashedFilename: null,

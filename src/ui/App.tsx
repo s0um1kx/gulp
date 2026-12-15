@@ -31,6 +31,13 @@ import { IdbStorageAdapter } from "../platform/db.ts";
 import { DesktopFolderAdapter } from "../platform/fs-desktop.ts";
 import { WorkerOcrClient } from "../platform/ocr-client.ts";
 import type { ItemProjection } from "../platform/ports.ts";
+import {
+  getCurrentUser,
+  logoutUser,
+  syncWithServer,
+  type AuthUser,
+} from "../platform/sync-client.ts";
+import { AuthModal } from "./components/AuthModal.tsx";
 import { CanvasView } from "./components/CanvasView.tsx";
 import { GulpLogo } from "./components/GulpLogo.tsx";
 import { ImportView } from "./components/ImportView.tsx";
@@ -91,6 +98,9 @@ export function App() {
   const [statusNotice, setStatusNotice] = useState<string | null>(null);
   const [copiedToast, setCopiedToast] = useState(false);
   const [dragActive, setDragActive] = useState(false);
+  const [currentUser, setCurrentUser] = useState<AuthUser | null>(null);
+  const [authOpen, setAuthOpen] = useState(false);
+  const [syncing, setSyncing] = useState(false);
 
   const fileInputRef = useRef<HTMLInputElement | null>(null);
   const folderFallbackRef = useRef<HTMLInputElement | null>(null);
@@ -99,6 +109,18 @@ export function App() {
     const list = await storage.listProjections();
     setProjections(list);
   }, [storage]);
+
+  const runSync = useCallback(async () => {
+    setSyncing(true);
+    try {
+      await syncWithServer(storage);
+      await refreshProjections();
+    } catch (err) {
+      setStatusNotice(err instanceof Error ? err.message : "Sync failed");
+    } finally {
+      setSyncing(false);
+    }
+  }, [refreshProjections, storage]);
 
   const pipeline = useMemo(
     () =>
@@ -131,6 +153,10 @@ export function App() {
       if (reconnectIds.length === 0) {
         await pipeline.runPendingOcrQueue();
       }
+      const me = await getCurrentUser();
+      if (!active || !me) return;
+      setCurrentUser(me);
+      await runSync();
     })();
 
     return () => {
@@ -167,6 +193,7 @@ export function App() {
       setNeedsReconnectDirIds((prev) => prev.filter((id) => id !== dirId));
       navigate({ view: "app", tab: "canvas" });
       await pipeline.ingestDesktopDirectory(dirId);
+      if (currentUser) await runSync();
     } catch (err) {
       if (err instanceof DOMException && err.name === "AbortError") return;
       setStatusNotice(err instanceof Error ? err.message : "Could not open folder");
@@ -189,6 +216,7 @@ export function App() {
     if (!fileList || fileList.length === 0) return;
     navigate({ view: "app", tab: "canvas" });
     await pipeline.ingestBrowserFiles(Array.from(fileList));
+    if (currentUser) await runSync();
   };
 
   const handleDrop = async (event: DragEvent<HTMLDivElement>) => {
@@ -197,6 +225,7 @@ export function App() {
     if (event.dataTransfer.files.length > 0) {
       navigate({ view: "app", tab: "canvas" });
       await pipeline.ingestBrowserFiles(Array.from(event.dataTransfer.files));
+      if (currentUser) await runSync();
     }
   };
 
@@ -208,6 +237,7 @@ export function App() {
       );
     }
     await refreshProjections();
+    if (currentUser) await runSync();
   };
 
   const handleSetTier = async (id: string, tier: VerdictTier) => {
@@ -215,12 +245,14 @@ export function App() {
     if (!item || item.verdictTier === tier) return;
     await storage.putItem({
       ...item,
+      updatedAt: Date.now(),
       verdictTier: tier,
       verdictCategory: TIER_CATEGORY_OVERRIDE[tier],
       reasonLine: TIER_REASON_OVERRIDE[tier],
       userFeedback: tier === "keep" ? "kept" : item.userFeedback,
     });
     await refreshProjections();
+    if (currentUser) await runSync();
   };
 
   const handleWronglyMarkedSafe = async (id: string) => {
@@ -228,22 +260,38 @@ export function App() {
     if (!item) return;
     await storage.putItem({
       ...item,
+      updatedAt: Date.now(),
       verdictTier: "keep",
       verdictCategory: "low_confidence_keep",
       reasonLine: "Flagged by you as wrongly marked safe, kept",
       userFeedback: "wrongly_marked_safe",
     });
     await refreshProjections();
+    if (currentUser) await runSync();
   };
 
   const handleUndoTrash = async (ids: string[]) => {
     await restoreItemsFromTrash(ids, { storage, folder });
     await refreshProjections();
+    if (currentUser) await runSync();
   };
 
   const handleEmptyTrash = async (ids: string[]) => {
     await purgeItems(ids, { storage, folder });
     await refreshProjections();
+    if (currentUser) await runSync();
+  };
+
+  const handleAuthenticated = async (user: AuthUser) => {
+    setCurrentUser(user);
+    setAuthOpen(false);
+    navigate({ view: "app", tab: "canvas" });
+    await runSync();
+  };
+
+  const handleSignOut = async () => {
+    await logoutUser();
+    setCurrentUser(null);
   };
 
   const handleExport = async (kind: "md" | "json" | "copy-list") => {
@@ -334,7 +382,9 @@ export function App() {
           supportsDirectoryPicker={supportsDirectoryPicker}
           dragActive={dragActive}
           indexedCount={projections.length}
+          userEmail={currentUser?.email ?? null}
           onOpenApp={() => navigate({ view: "app", tab: "canvas" })}
+          onOpenAuth={() => (currentUser ? navigate({ view: "app", tab: "canvas" }) : setAuthOpen(true))}
           onPickFolder={handlePickDesktopFolder}
           onImportFiles={() => fileInputRef.current?.click()}
         />
@@ -352,6 +402,13 @@ export function App() {
                 </button>
 
                 <div className="flex items-center gap-2 md:hidden">
+                  <button
+                    type="button"
+                    onClick={() => (currentUser ? runSync() : setAuthOpen(true))}
+                    className="gulp-btn gulp-btn-sm bg-white/80"
+                  >
+                    {currentUser ? (syncing ? "Syncing..." : "Sync") : "Sign in"}
+                  </button>
                   <button
                     type="button"
                     onClick={
@@ -429,10 +486,33 @@ export function App() {
               </nav>
 
               <div className="hidden items-center justify-end gap-2 md:flex">
-                {calibrationStats.answered > 0 && (
-                  <span className="gulp-chip gulp-chip-neutral">
-                    You agreed with {calibrationStats.agreed} of {calibrationStats.answered} verdicts
-                  </span>
+                {currentUser ? (
+                  <>
+                    <button
+                      type="button"
+                      disabled={syncing}
+                      onClick={runSync}
+                      className="gulp-btn gulp-btn-sm bg-white/80"
+                      title={`Signed in as ${currentUser.email}`}
+                    >
+                      {syncing ? "Syncing..." : `Sync (${currentUser.email.split("@")[0]})`}
+                    </button>
+                    <button
+                      type="button"
+                      onClick={handleSignOut}
+                      className="gulp-btn gulp-btn-sm bg-white/80"
+                    >
+                      Sign out
+                    </button>
+                  </>
+                ) : (
+                  <button
+                    type="button"
+                    onClick={() => setAuthOpen(true)}
+                    className="gulp-btn gulp-btn-sm bg-white/80"
+                  >
+                    Sign in
+                  </button>
                 )}
                 {supportsDirectoryPicker ? (
                   <button
@@ -607,7 +687,10 @@ export function App() {
                           )}
                           <button
                             type="button"
-                            onClick={() => pipeline.reanalyzeAll()}
+                            onClick={async () => {
+                              await pipeline.reanalyzeAll();
+                              if (currentUser) await runSync();
+                            }}
                             className="gulp-btn gulp-btn-sm bg-white/80"
                           >
                             Re-scan text
@@ -638,6 +721,11 @@ export function App() {
           </div>
         </div>
       )}
+      <AuthModal
+        open={authOpen}
+        onClose={() => setAuthOpen(false)}
+        onAuthenticated={handleAuthenticated}
+      />
     </div>
   );
 }

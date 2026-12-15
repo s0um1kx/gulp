@@ -5,7 +5,9 @@ interface LandingPageProps {
   supportsDirectoryPicker: boolean;
   dragActive: boolean;
   indexedCount: number;
+  userEmail: string | null;
   onOpenApp: () => void;
+  onOpenAuth: () => void;
   onPickFolder: () => void;
   onImportFiles: () => void;
 }
@@ -16,7 +18,9 @@ export function LandingPage({
   supportsDirectoryPicker,
   dragActive,
   indexedCount,
+  userEmail,
   onOpenApp,
+  onOpenAuth,
   onPickFolder,
   onImportFiles,
 }: LandingPageProps) {
@@ -50,13 +54,22 @@ export function LandingPage({
             </a>
           </div>
 
-          <button
-            type="button"
-            onClick={indexedCount > 0 ? onOpenApp : primaryAction}
-            className="gulp-btn gulp-btn-primary min-h-[44px] px-5 text-[15px] sm:min-h-[48px] sm:px-6 sm:text-[16px]"
-          >
-            {indexedCount > 0 ? `Open workspace (${indexedCount})` : "Try Gulp now"}
-          </button>
+          <div className="flex items-center gap-2">
+            <button
+              type="button"
+              onClick={onOpenAuth}
+              className="gulp-btn min-h-[44px] bg-white px-4 text-[14px] sm:min-h-[48px] sm:text-[15px]"
+            >
+              {userEmail ? userEmail : "Sign in"}
+            </button>
+            <button
+              type="button"
+              onClick={indexedCount > 0 ? onOpenApp : primaryAction}
+              className="gulp-btn gulp-btn-primary min-h-[44px] px-5 text-[15px] sm:min-h-[48px] sm:px-6 sm:text-[16px]"
+            >
+              {indexedCount > 0 ? `Open workspace (${indexedCount})` : "Try Gulp now"}
+            </button>
+          </div>
         </nav>
       </div>
 
