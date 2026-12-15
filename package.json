@@ -5,8 +5,9 @@
   "type": "module",
   "scripts": {
     "dev": "vite",
-    "build": "tsc --noEmit && vite build",
+    "build": "cf workers types && tsc --noEmit && vite build",
     "deploy": "cf deploy",
+    "cf:types": "cf workers types",
     "test": "vitest run",
     "eval:public": "node eval/run-eval.ts"
   },

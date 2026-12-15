@@ -3,6 +3,7 @@ dist/
 .vite/
 .cloudflare/
 .wrangler/
+.dev.vars
 *.local
 eval/private/*
 !eval/private/manifest.meta.json
